@@ -3172,7 +3172,7 @@ const RE_ESTADO_OT = /^(agendad|iniciad|en curso|en ruta|en camino|finalizad|can
 const RE_PRIORIDAD = /^(baja|media|alta|urgente|cr[ií]tica|normal)$/i;
 const RE_FECHA_OT = /^\d{1,2}\/\d{1,2}\/\d{4}(\s+\d{1,2}:\d{2})?/;
 const RE_GPS = /^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/;
-const RE_TIPO_CLIENTE = /^(residencial|empresarial|corporativo|negocio|pyme|empresa)$/i;
+const RE_TIPO_CLIENTE = /^(residencial|empresarial|corporativo|negocio|pyme|empresa|condominio|edificio|condominio\/edificio|multifamiliar|comercial|residencial\/.+|.+\/edificio)$/i;
 const RE_CUADRILLA = /^[A-Z]{1,3}\s*\d+\b/i;                              // K 1 ... · D 1 ... · DP 3 ...
 
 // Lee la fila y devuelve los datos (no toca el formulario). null si no parece una fila de Phoenix.
@@ -3190,6 +3190,8 @@ function leerFilaPhoenix(raw) {
     sig(/^[A-ZÁÉÍÓÚÑ]{1,3}$/);                                              // iniciales del avatar (MJ, AE)
     if (t[i] && !RE_TIPO_CLIENTE.test(t[i]) && !/^\d+$/.test(t[i])) d.cliente = t[i++];
     d.tipo_cliente = sig(RE_TIPO_CLIENTE);
+    // Tipo de cliente que no está en la lista (ej. "Condominio/Edificio"): es el texto que va justo antes del DNI
+    if (!d.tipo_cliente && t[i] && !/^\d+$/.test(t[i]) && /^\d{7,11}$/.test(t[i + 1] || '') && !RE_CUADRILLA.test(t[i]) && !RE_ESTADO_OT.test(t[i])) d.tipo_cliente = t[i++];
     d.dni_cliente = sig(/^\d{7,11}$/);
     if (/^\d{7}$/.test(d.dni_cliente)) d.dni_cliente = '0' + d.dni_cliente;  // DNI que perdió el 0 inicial
 
@@ -8031,6 +8033,12 @@ function ordenarRuta() {
     });
 }
 
+// Trabajo y submotivo, sin repetir cuando son iguales ("TRASLADO · TRASLADO" → "TRASLADO")
+function trabajoOrden(d) {
+    const partes = [d.trabajo || d.proceso, d.submotivo].filter(Boolean).map(x => String(x).trim());
+    return partes.filter((x, k) => partes.findIndex(y => y.toUpperCase() === x.toUpperCase()) === k).join(' · ');
+}
+
 const textoDistancia = m => m === null ? 'sin GPS' : m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`;
 
 function haceCuanto(f) {
@@ -8059,10 +8067,11 @@ function renderRuta() {
                 <span class="shrink-0 w-7 h-7 rounded-full ${o.puesto === 1 ? 'bg-emerald-600' : 'bg-blue-600'} text-white text-sm font-bold flex items-center justify-center">${o.puesto}</span>
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-bold text-slate-800">OT ${esc(d.orden || '-')} <span class="text-xs font-semibold text-blue-700">· ${textoDistancia(o.dist)}</span></p>
-                    <p class="text-xs text-slate-600 truncate">${esc(partnerDe(d.proveedor || '') || '-')} · ${esc((d.cuadrilla || '').replace(/^([A-Z]{1,3}\s*\d+).*/, '$1'))} · ${esc(d.estado || '')}</p>
+                    <p class="text-xs text-slate-600 truncate">${esc(partnerDe(d.proveedor || '') || '-')} · ${esc(d.estado || '')}</p>
+                    ${d.cuadrilla ? `<p class="text-xs font-semibold text-slate-700">👥 ${esc(d.cuadrilla)}</p>` : ''}
                     <p class="text-[11px] text-slate-500 truncate">${esc(d.distrito || '')}${d.direccion ? ' · ' + esc(d.direccion.split('||')[0]) : ''}</p>
                     <p class="text-[11px] text-slate-500">🕒 Cambio de estado: <b>${esc(d.fecha_estado || '-')}</b> ${o.fechaEstado ? `<span class="text-slate-400">(${haceCuanto(o.fechaEstado)})</span>` : ''}</p>
-                    <p class="text-[11px] text-slate-500 truncate">${esc(d.trabajo || d.proceso || '')}${d.submotivo ? ' · ' + esc(d.submotivo) : ''}</p>
+                    <p class="text-[11px] text-slate-500 truncate">${esc(trabajoOrden(d))}</p>
                     ${o.ant && o.ant.motivos.length ? `<div class="flex flex-wrap gap-1 pt-1">${o.ant.motivos.map(m => `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md ${m.tipo === 'sube' ? 'bg-amber-100 text-amber-900' : m.tipo === 'baja' ? 'bg-slate-200 text-slate-600' : 'bg-emerald-50 text-emerald-800'}">${esc(m.texto)}</span>`).join('')}</div>` : ''}
                 </div>
             </div>
@@ -8195,7 +8204,8 @@ function pintarFichaPin() {
                 <span class="shrink-0 w-7 h-7 rounded-full ${o.puesto === 1 ? 'bg-emerald-600' : 'bg-orange-500'} text-white text-sm font-bold flex items-center justify-center">${o.puesto || ''}</span>
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-bold text-slate-800">OT ${esc(d.orden || '-')} <span class="text-xs font-semibold text-blue-700">· ${textoDistancia(o.dist)}</span></p>
-                    <p class="text-xs text-slate-600 truncate">${esc(partnerDe(d.proveedor || '') || '-')} · ${esc((d.cuadrilla || '').replace(/^([A-Z]{1,3}\s*\d+).*/, '$1'))} · ${esc(d.estado || '')}</p>
+                    <p class="text-xs text-slate-600 truncate">${esc(partnerDe(d.proveedor || '') || '-')} · ${esc(d.estado || '')}</p>
+                    ${d.cuadrilla ? `<p class="text-xs font-semibold text-slate-700">👥 ${esc(d.cuadrilla)}</p>` : ''}
                     <p class="text-xs text-slate-500 truncate">${esc(d.distrito || '')}${d.direccion ? ' · ' + esc(d.direccion.split('||')[0]) : ''}</p>
                     ${o.fechaEstado ? `<p class="text-xs text-slate-500">🕒 Cambio de estado ${haceCuanto(o.fechaEstado)}</p>` : ''}
                 </div>
@@ -8374,13 +8384,11 @@ function textoPlantilla(o, tipo) {
     const lugar = d.distrito && !sinTildes(direccion).includes(sinTildes(d.distrito)) ? `${direccion} – ${tituloNatural(d.distrito)}` : direccion;
     const frio = /finaliz|cancel|anul|liquid|cerrad/i.test(d.estado || '');
     const tipoSup = frio ? 'En frío' : 'En caliente';
-    const trabajo = tituloNatural([d.trabajo || d.proceso, d.submotivo].filter(Boolean).join(' · '));
+    const trabajo = tituloNatural(trabajoOrden(d));
     const campo = (etiqueta, valor) => valor ? `*${etiqueta}:* ${valor}` : null;   // null = no hay dato
     const unir = arr => arr.filter(x => x !== null && x !== undefined && x !== false).join('\n').replace(/\n{3,}/g, '\n\n').trim();
     const contrata = partnerDe(d.proveedor || '');      // sin "SGA": es el sistema, no la contrata
-    const codigo = (String(d.cuadrilla || '').match(/^([A-Z]{1,3})\s*(\d+)/i) || []).slice(1).join(' ').toUpperCase();
-    const tecnico = tituloNatural(tecnicoDeCuadrilla(d.proveedor, d.cuadrilla));
-    const cuadrilla = codigo ? `${codigo} – ${contrata}${tecnico ? ` (${tecnico})` : ''}` : String(d.cuadrilla || '');
+    const cuadrilla = String(d.cuadrilla || '').trim().toUpperCase();   // tal cual viene de Phoenix: "K 2 MOTOWIN POSTVENTA KAJOMI ROWAN RAMIREZ PULIDO"
 
     if (tipo === 'breve') {
         return unir([
@@ -9005,7 +9013,7 @@ async function aplicarBorrador(b) {
 
 function resumenBorrador(b) {
     const v = id => ((b.campos || {})[id] && b.campos[id].v || '').trim();
-    const cuad = v('cuadrilla_sel').replace(/^([A-Z]{1,3}\s*\d+).*/, '$1');
+    const cuad = v('cuadrilla_sel');   // completa, tal cual viene de Phoenix
     return {
         titulo: (b.editando ? '✏️ ' : '') + (v('nro_orden') ? `OT ${v('nro_orden')}` : (v('ticket') ? `Ticket ${v('ticket')}` : 'Sin N° de orden')),
         detalle: [v('cliente'), cuad, `paso ${b.paso || 1} de 5`, `${(b.fotos || []).length} foto(s)`].filter(Boolean).join(' · ')
