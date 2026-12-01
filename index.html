@@ -2099,6 +2099,7 @@ function moduloPermitido(m) {
 }
 
 function primeraPantallaPermitida() {
+    if (pantallaPermitida(PANTALLA_INICIO)) return PANTALLA_INICIO;
     return Object.keys(PANTALLAS).find(k => PANTALLAS[k].modulo && pantallaPermitida(k)) || 'perfil';
 }
 
@@ -2349,7 +2350,9 @@ const VISTAS = ['nueva', 'ruta', 'asistente', 'historial', 'pendientes', 'qwin',
 // Nombres de las pestañas antiguas que aún se usan en el código
 const ALIAS_PANTALLA = { config: 'sello' };
 
-let pantallaActual = 'nueva';
+// Al abrir o actualizar la app se entra siempre a la Ruta del día (si el usuario la tiene)
+const PANTALLA_INICIO = 'ruta';
+let pantallaActual = PANTALLA_INICIO;
 let seccionesAbiertas = {};
 
 function renderMenu() {
@@ -2406,7 +2409,7 @@ function plegarMenu() {
 function irA(pantalla) {
     pantalla = ALIAS_PANTALLA[pantalla] || pantalla;
     if (pantalla === 'sello' && !pantallaPermitida('sello')) pantalla = 'perfil';
-    if (!PANTALLAS[pantalla]) pantalla = 'nueva';
+    if (!PANTALLAS[pantalla]) pantalla = PANTALLA_INICIO;
     if (!pantallaPermitida(pantalla)) { if (pantallaActual !== pantalla && PANTALLAS[pantalla].modulo) mostrarToast('No tienes acceso a ese módulo'); pantalla = primeraPantallaPermitida(); }
     // Cambiar de pantalla cierra las ventanas abiertas (sus entradas del historial quedan como pasos vacíos)
     if (capasHistorial.length) { const c = capasHistorial; capasHistorial = []; c.forEach(id => document.getElementById(id).classList.add('hidden')); }
@@ -2419,7 +2422,7 @@ function switchTab(tab) { irA(tab); }
 
 function pantallaDeHash() {
     const k = (location.hash.match(/^#\/([a-z]+)/) || [])[1];
-    return PANTALLAS[k] ? k : 'nueva';
+    return PANTALLAS[k] ? k : PANTALLA_INICIO;
 }
 
 function mostrarPantalla(pantalla) {
@@ -2504,7 +2507,7 @@ function iniciarNavegacion() {
         }
         if (pantallaDeHash() !== pantallaActual) mostrarPantalla(pantallaDeHash());
     });
-    if (!location.hash) { try { history.replaceState(null, '', '#/nueva'); } catch (e) { /* sin historial */ } }
+    try { history.replaceState(null, '', '#/' + PANTALLA_INICIO); } catch (e) { location.hash = '#/' + PANTALLA_INICIO; }
     mostrarPantalla(pantallaDeHash());
 }
 
