@@ -8556,7 +8556,7 @@ async function armarRuta(lista, info) {
     const estado = document.getElementById('ruta-estado');
     delete estado.dataset.listo;
     const pasos = { gps: '📍 Buscando tu ubicación…', hist: '☁️ Revisando historial en Sheets…' };
-    const pintar = () => { estado.innerHTML = `${rutaOrdenes.length} orden(es) leída(s) · ` + Object.values(pasos).map(p => /…$/.test(p) ? girando(p) : p).join(' · '); };
+    const pintar = () => { estado.innerHTML = Object.values(pasos).map(p => /…$/.test(p) ? girando(p) : p).join(' · '); };   // la cantidad ya está en el resumen
     pintar();
     const botonRuta = document.getElementById('btn-ruta');
     if (botonRuta) botonRuta.disabled = true;
@@ -8585,8 +8585,7 @@ async function armarRuta(lista, info) {
     rutaYo = pos ? { lat: Number(pos.lat), lon: Number(pos.lon), acc: pos.acc || 0 } : null;
     rutaOrdenes.forEach(o => { o.dist = rutaYo && o.lat !== null ? distanciaMetros(rutaYo.lat, rutaYo.lon, o.lat, o.lon) : null; });
     const sinGps = rutaOrdenes.filter(o => o.lat === null).length;
-    estado.dataset.resumen = `${rutaOrdenes.length} orden(es)`
-        + (rutaYo ? ` · tu ubicación ±${rutaYo.acc || '?'} m` : ' · ⚠️ no se obtuvo tu ubicación: se ordena por hora de estado')
+    estado.dataset.resumen = (rutaYo ? `📍 Tu ubicación ±${rutaYo.acc || '?'} m` : '⚠️ No se obtuvo tu ubicación: se ordena por hora de estado')
         + (sinGps ? ` · ${sinGps} sin coordenadas` : '');
     estado.innerHTML = esc(estado.dataset.resumen) + (historialListo ? '' : ' · ' + girando('el historial de Sheets sigue cargando; la prioridad se actualizará sola'));
     if (!rutaYo && document.getElementById('ruta-orden').value === 'cerca') document.getElementById('ruta-orden').value = 'estado';
@@ -9509,7 +9508,7 @@ function elegirComboPhx(k, i) {
         if (!x) return;
         if (def.multiple) {
             phxSel[k] = phxSel[k].some(s => s.id === x.id) ? phxSel[k].filter(s => s.id !== x.id) : [...phxSel[k], x];
-            input.value = '';
+            // Se deja lo escrito: la lista no salta y el siguiente toque no cae en otro estado
         } else {
             phxSel[k] = { id: x.id, text: x.text };
             input.value = x.text;
