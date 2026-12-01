@@ -1072,7 +1072,7 @@
                             <button type="button" onclick="limpiarFiltrosPhoenix()" class="shrink-0 bg-white border border-slate-300 text-slate-700 text-xs font-semibold rounded-xl px-3 py-2.5">Limpiar filtros</button>
                             <button type="button" onclick="cargarCombosPhoenix(true)" title="Recargar listas de Phoenix" class="shrink-0 bg-white border border-slate-300 text-slate-700 text-sm font-semibold rounded-xl px-3 py-2.5">↻</button>
                         </div>
-                        <p id="phx-estado" class="text-[11px] text-slate-600"></p>
+                        <p id="phx-mensaje" class="text-[11px] text-slate-600"></p>
                     </div>
                 </details>
                 <p id="ruta-ayuda-texto" class="text-xs text-slate-500">Pega una o varias filas copiadas de Phoenix. Se revisa si ya las supervisaste y se recomiendan primero las de técnicos con pendientes o que reinciden, contratas que no ves hace días y las más cercanas.</p>
@@ -9250,7 +9250,7 @@ const ESTILO_MSG_PHX = {
     ok: 'text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-2'
 };
 function estadoPhoenix(html, tipo) {
-    const p = elPhx('phx-estado');
+    const p = elPhx('phx-mensaje');             // ojo: "phx-estado" es el campo Estado OT
     if (!p) return;
     p.className = html ? (ESTILO_MSG_PHX[tipo] || 'text-[11px] text-slate-600') : 'text-[11px] text-slate-600';
     p.innerHTML = html;
