@@ -3224,7 +3224,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-02 15:30';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-02 18:57';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -10010,7 +10010,11 @@ async function buscarEnPhoenix() {
     // Si algo sale mal con la entrada plegada, se abre para que se vea el aviso
     const mostrarAviso = () => { if (plegada) plegarEntradaRuta(false); };
     try {
-        const r = await llamarApi('phoenixBuscar', { filtros, estados });
+        const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados }, segundos => {
+            boton.innerHTML = girando('En cola…');
+            estadoPhoenix(girando(textoColaPhx(segundos)));
+            if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando('En cola…');
+        });
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
         const lista = ordenesDePaginasPhx(r.paginas);
         const nombres = phxSel.estado.map(s => s.text);
@@ -10039,6 +10043,27 @@ async function buscarEnPhoenix() {
     } finally { ocupadoPhoenix(false); boton.innerHTML = textoBoton; }
 }
 
+// ---------- Cola automática: Phoenix atiende una búsqueda a la vez (una sola cuenta de WIN para todos) ----------
+// Si el servidor responde "ocupado" / "espera N s", la app espera su turno sola y reintenta (máx. 4 min).
+const PHX_COLA_MAX_MS = 4 * 60000;
+const phxEsperaDe = err => {
+    const m = String(err || '').match(/Espera (\d+) s antes de otra búsqueda/);
+    if (m) return Math.min(Number(m[1]) + 1, 30);
+    return /búsqueda en Phoenix en curso|Phoenix está ocupado/.test(String(err || '')) ? 0 : -1;   // -1: no es de turno
+};
+async function llamarPhoenixEnCola(action, payload, alEsperar) {
+    const inicio = Date.now();
+    for (let intento = 1; ; intento++) {
+        const r = await llamarApi(action, payload);
+        const espera = r && !r.ok ? phxEsperaDe(r.error) : -1;
+        if (espera < 0 || !navigator.onLine || Date.now() - inicio > PHX_COLA_MAX_MS) return r;
+        const s = espera || Math.min(4 + intento * 2, 12);     // ocupado: 6, 8, 10, 12 s…
+        if (alEsperar) alEsperar(s, intento);
+        await new Promise(res => setTimeout(res, s * 1000));
+    }
+}
+const textoColaPhx = s => `En cola… Phoenix atiende una búsqueda a la vez (otro supervisor está buscando). Reintento en ${s} s.`;
+
 // Nueva inspección › paso 1: N° de OT → la orden se llena sola
 async function traerOrdenPhoenix() {
     const caja = elPhx('phx-ot-nueva'), boton = elPhx('btn-phx-traer');
@@ -10049,7 +10074,10 @@ async function traerOrdenPhoenix() {
     const antes = boton.innerHTML;
     boton.innerHTML = girando('Buscando…');
     try {
-        const r = await llamarApi('phoenixOrden', { orden });
+        const r = await llamarPhoenixEnCola('phoenixOrden', { orden }, segundos => {
+            boton.innerHTML = girando('En cola…');
+            mostrarToast(textoColaPhx(segundos));
+        });
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
         const todas = ordenesDePaginasPhx(r.paginas);
         const o = todas.find(x => String(x.d.orden) === orden) || todas[0];
