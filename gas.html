@@ -148,7 +148,7 @@
         input[type=date].fecha-vacia:focus::-webkit-datetime-edit { color: inherit; }
         input[type=date]:focus + .fecha-ph { visibility: hidden; }
 
-        /* Ruta del día: en el celular se ve el mapa o la lista; en computadora (≥1024 px) los dos */
+        /* Buscar órdenes (vista "ruta"): en el celular se ve el mapa o la lista; en computadora (≥1024 px) los dos */
         @media (max-width: 1023px) { .ruta-oculta { display: none !important; } }
 
         /* ---------- Respuesta al tocar (toda la app) ----------
@@ -1177,7 +1177,7 @@
                             </button>
                         </div>
                     </div>
-                    <button type="button" id="ruta-volver" onclick="plegarEntradaRuta(true)" class="hidden w-full text-sm font-semibold text-slate-500 h-10 rounded-lg flex items-center justify-center gap-1.5"><i data-lucide="x" class="w-4 h-4"></i> Cerrar y volver a la ruta</button>
+                    <button type="button" id="ruta-volver" onclick="plegarEntradaRuta(true)" class="hidden w-full text-sm font-semibold text-slate-500 h-10 rounded-lg flex items-center justify-center gap-1.5"><i data-lucide="x" class="w-4 h-4"></i> Cerrar y volver a los resultados</button>
                 </div>
 
                 <!-- Con órdenes cargadas: resumen en una línea -->
@@ -1188,7 +1188,7 @@
                     </div>
                     <button type="button" id="ruta-actualizar" onclick="actualizarRuta()" title="Actualizar" aria-label="Actualizar" class="shrink-0 w-11 h-11 rounded-xl bg-white border border-blue-200 text-blue-700 flex items-center justify-center"><i data-lucide="refresh-cw" class="w-5 h-5"></i></button>
                     <button type="button" onclick="plegarEntradaRuta(false)" title="Cambiar filtros" aria-label="Cambiar filtros" class="shrink-0 w-11 h-11 rounded-xl bg-white border border-blue-200 text-blue-700 flex items-center justify-center"><i data-lucide="sliders-horizontal" class="w-5 h-5"></i></button>
-                    <button type="button" onclick="limpiarRuta()" title="Borrar ruta" aria-label="Borrar ruta" class="shrink-0 w-11 h-11 rounded-xl bg-white border border-blue-200 text-slate-500 flex items-center justify-center"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
+                    <button type="button" onclick="limpiarRuta()" title="Limpiar resultados" aria-label="Limpiar resultados" class="shrink-0 w-11 h-11 rounded-xl bg-white border border-blue-200 text-slate-500 flex items-center justify-center"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
                 </div>
 
                 <!-- Mapa | Lista y orden -->
@@ -1517,7 +1517,7 @@
     <!-- Barra inferior en el celular: las tareas de todos los días -->
     <nav id="barra-movil" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 grid grid-cols-5" style="padding-bottom: env(safe-area-inset-bottom)">
         <button type="button" data-barra="nueva" onclick="irA('nueva')" class="barra-btn flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] font-semibold"><i data-lucide="clipboard-plus" class="w-6 h-6"></i>Nueva</button>
-        <button type="button" data-barra="ruta" onclick="irA('ruta')" class="barra-btn flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] font-semibold"><i data-lucide="map" class="w-6 h-6"></i>Ruta</button>
+        <button type="button" data-barra="ruta" onclick="irA('ruta')" class="barra-btn flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] font-semibold"><i data-lucide="search" class="w-6 h-6"></i>Buscar</button>
         <button type="button" data-barra="historial" onclick="irA('historial')" class="barra-btn flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] font-semibold"><i data-lucide="list-checks" class="w-6 h-6"></i>Lista</button>
         <button type="button" data-barra="pendientes" onclick="irA('pendientes')" class="barra-btn relative flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] font-semibold"><i data-lucide="clock" class="w-6 h-6"></i>Pendientes<span id="barra-pend" class="hidden absolute top-1.5 left-1/2 ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold leading-[18px] text-center"></span></button>
         <button type="button" onclick="abrirMenu()" class="flex flex-col items-center justify-center gap-0.5 h-16 text-[11px] font-semibold text-slate-500"><i data-lucide="menu" class="w-6 h-6"></i>Más</button>
@@ -2193,7 +2193,7 @@ function iniciarSync() {
 // Módulos que se pueden habilitar (mismos nombres que MODULOS en apps_script/15_Usuarios.gs)
 const MODULOS_APP = [
     { id: 'nueva', nombre: 'Nueva supervisión' },
-    { id: 'ruta', nombre: 'Ruta del día' },
+    { id: 'ruta', nombre: 'Buscar órdenes' },
     { id: 'phoenix', nombre: 'Buscar en Phoenix (usa la cuenta de WIN del administrador)' },
     { id: 'historial', nombre: 'Supervisiones (lista, editar)' },
     { id: 'pendientes', nombre: 'Observaciones pendientes' },
@@ -2547,7 +2547,7 @@ function actualizarUI() {
 // Cada pantalla: la vista que muestra, su sección del menú y cómo se prepara al entrar
 const PANTALLAS = {
     nueva:        { vista: 'nueva', titulo: 'Nueva supervisión', seccion: 'Operación', icono: 'clipboard-plus' , modulo: 'nueva' },
-    ruta:         { vista: 'ruta', titulo: 'Ruta del día', seccion: 'Operación', icono: 'map' , modulo: 'ruta' },
+    ruta:         { vista: 'ruta', titulo: 'Buscar órdenes', seccion: 'Operación', icono: 'search' , modulo: 'ruta' },
     asistente:    { vista: 'asistente', titulo: 'Asistente de consulta', seccion: 'Operación', icono: 'bot' , modulo: 'asistente' },
     historial:    { vista: 'historial', titulo: 'Supervisiones', seccion: 'Seguimiento', icono: 'list-checks' , modulo: 'historial' },
     pendientes:   { vista: 'pendientes', titulo: 'Observaciones pendientes', seccion: 'Seguimiento', icono: 'clock', contador: 'pend' , modulo: 'pendientes' },
@@ -3274,7 +3274,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-02 22:24';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-02 22:59';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -8761,7 +8761,7 @@ function pintarRecuperarRuta() {
     b.classList.toggle('hidden', !ver);
     if (ver) {
         const d = new Date(rutaGuardada.en), p = n => String(n).padStart(2, '0');
-        b.querySelector('.ruta-recuperar-txt').textContent = `Recuperar la ruta de hoy · ${rutaGuardada.n} ${rutaGuardada.n === 1 ? "orden" : "órdenes"} · ${p(d.getHours())}:${p(d.getMinutes())}`;
+        b.querySelector('.ruta-recuperar-txt').textContent = `Recuperar la última búsqueda de hoy · ${rutaGuardada.n} ${rutaGuardada.n === 1 ? "orden" : "órdenes"} · ${p(d.getHours())}:${p(d.getMinutes())}`;
     }
 }
 function recuperarRuta() {
@@ -8783,7 +8783,7 @@ function borrarTextoRuta() {
     caja.value = '';
     actualizarBorrarRuta();
     caja.focus();
-    mostrarToast(rutaOrdenes.length ? 'Texto borrado. La ruta del mapa se mantiene' : 'Texto borrado');
+    mostrarToast(rutaOrdenes.length ? 'Texto borrado. Los resultados se mantienen' : 'Texto borrado');
 }
 
 // Lee lo copiado en Phoenix y ordena sin tocar el cuadro de texto
