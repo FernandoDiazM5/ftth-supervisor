@@ -1099,6 +1099,9 @@
                         <button type="button" data-modo-ruta="pegar" onclick="modoEntradaRuta('pegar', true)" class="text-sm font-bold rounded-lg h-10 flex items-center justify-center gap-1.5"><i data-lucide="clipboard-paste" class="w-4 h-4"></i> Pegar</button>
                     </div>
 
+                    <!-- Ruta de hoy guardada en el celular (se recargó la app): se recupera con un toque -->
+                    <button type="button" id="ruta-recuperar" onclick="recuperarRuta()" class="hidden w-full min-h-[44px] bg-emerald-50 border border-emerald-300 text-emerald-800 text-sm font-semibold rounded-xl px-3 py-2.5 flex items-center justify-center gap-2"><i data-lucide="history" class="w-4 h-4 shrink-0"></i><span class="ruta-recuperar-txt text-center leading-snug"></span></button>
+
                     <!-- Buscar en Phoenix con filtros (módulo "phoenix"; usa la cuenta de WIN del administrador). Ver vistas/phoenix-buscar.js -->
                     <div id="phx-panel" class="hidden space-y-2.5">
                         <div class="grid grid-cols-2 gap-2">
@@ -3263,7 +3266,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-02 21:38';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-02 22:02';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -8735,6 +8738,32 @@ function separarOrdenesPhoenix(raw) {
     return inicios.map((k, n) => cab + t.slice(k, n + 1 < inicios.length ? inicios[n + 1] : t.length).join('\n'));
 }
 
+// Texto de la ruta actual (pegado o traído de Phoenix): sirve para ↻ Actualizar y para recuperarla si se recarga la app.
+// El cuadro "Pegar" no lo muestra: queda limpio para pegar otra tanda.
+let rutaUltimoTexto = '';
+let rutaGuardada = null;       // ruta de HOY guardada en el celular: { texto, en, n } → botón "Recuperar"
+function guardarTextoRuta(texto) {
+    rutaUltimoTexto = texto || '';
+    if (DB.db) DB.set('rutaTexto', texto ? { texto, en: Date.now() } : '').catch(() => {});
+}
+function pintarRecuperarRuta() {
+    const b = document.getElementById('ruta-recuperar');
+    if (!b) return;
+    const ver = !!(rutaGuardada && !rutaOrdenes.length);
+    b.classList.toggle('hidden', !ver);
+    if (ver) {
+        const d = new Date(rutaGuardada.en), p = n => String(n).padStart(2, '0');
+        b.querySelector('.ruta-recuperar-txt').textContent = `Recuperar la ruta de hoy · ${rutaGuardada.n} ${rutaGuardada.n === 1 ? "orden" : "órdenes"} · ${p(d.getHours())}:${p(d.getMinutes())}`;
+    }
+}
+function recuperarRuta() {
+    if (!rutaGuardada) return;
+    const t = rutaGuardada.texto;
+    rutaGuardada = null;
+    pintarRecuperarRuta();
+    procesarRuta(t);
+}
+
 // Botón "Borrar": solo se activa si hay texto en el cuadro
 function actualizarBorrarRuta() {
     const b = document.getElementById('btn-borrar-ruta');
@@ -8744,7 +8773,6 @@ function actualizarBorrarRuta() {
 function borrarTextoRuta() {
     const caja = document.getElementById('ruta-input');
     caja.value = '';
-    delete caja.dataset.dePhoenix;
     actualizarBorrarRuta();
     caja.focus();
     mostrarToast(rutaOrdenes.length ? 'Texto borrado. La ruta del mapa se mantiene' : 'Texto borrado');
@@ -8821,7 +8849,7 @@ async function actualizarRuta() {
     if (ic) ic.classList.add('girador');
     try {
         if (rutaInfo.fuente === 'phoenix' && typeof buscarEnPhoenix === 'function') return await buscarEnPhoenix();
-        return await procesarRuta();
+        return await procesarRuta(rutaUltimoTexto || undefined);
     } finally { if (b) b.disabled = false; if (ic) ic.classList.remove('girador'); }
 }
 
@@ -8892,12 +8920,18 @@ function accionesRutaHtml(o, i, grande) {
     </div>`;
 }
 
-async function procesarRuta() {
-    const raw = document.getElementById('ruta-input').value;
+// Lee las órdenes del cuadro "Pegar" (o de un texto dado: ↻ Actualizar, Recuperar) y arma la ruta.
+// Si se leyeron bien, el cuadro se vacía (así lo próximo que pegues no se mezcla con lo anterior).
+async function procesarRuta(textoDado) {
+    const caja = document.getElementById('ruta-input');
+    const delCuadro = typeof textoDado !== 'string';
+    const raw = delCuadro ? caja.value : textoDado;
     const bloques = separarOrdenesPhoenix(raw);
     if (!bloques.length) { mostrarToast('No se reconocieron órdenes de Phoenix en el texto'); return; }
-    if (DB.db) DB.set('rutaTexto', raw);
-    const deApi = rutaInfo.fuente === 'phoenix' && raw === elR('ruta-input').dataset.dePhoenix;   // ↻ de una ruta traída de Phoenix sin señal
+    const deApi = rutaInfo.fuente === 'phoenix' && raw === rutaUltimoTexto;   // ↻ de una ruta traída de Phoenix sin señal
+    guardarTextoRuta(raw);
+    rutaGuardada = null;
+    if (delCuadro) { caja.value = ''; actualizarBorrarRuta(); }
     return armarRuta(bloques.map(texto => ({ d: leerFilaPhoenix(texto) || {}, texto })), deApi ? rutaInfo : { fuente: 'pegar', detalle: 'Pegadas de Phoenix' });
 }
 
@@ -9023,6 +9057,7 @@ function haceCuanto(f) {
 }
 
 function renderRuta() {
+    pintarRecuperarRuta();
     const lista = document.getElementById('ruta-lista');
     const caja = document.getElementById('ruta-mapa-caja');
     if (!rutaOrdenes.length) { lista.innerHTML = ''; caja.classList.add('hidden'); elR('ruta-barra').classList.add('hidden'); pintarResumenRuta(); return; }
@@ -9245,14 +9280,22 @@ function limpiarRuta() {
     document.getElementById('ruta-input').value = '';
     document.getElementById('ruta-estado').textContent = '';
     actualizarBorrarRuta();
-    if (DB.db) DB.set('rutaTexto', '');
+    guardarTextoRuta('');
+    rutaGuardada = null;
     renderRuta();
 }
 
+// Al abrir la app el cuadro "Pegar" queda limpio. Si hoy ya se cargó una ruta, se ofrece "Recuperar la ruta de hoy";
+// la de otro día (o guardada con el formato anterior, solo texto) se descarta.
 async function cargarRutaGuardada() {
-    const t = DB.db ? await DB.get('rutaTexto') : '';
-    if (t) document.getElementById('ruta-input').value = t;
+    const g = DB.db ? await DB.get('rutaTexto').catch(() => '') : '';
+    rutaGuardada = null;
+    if (g && typeof g === 'object' && g.texto && new Date(g.en).toDateString() === new Date().toDateString()) {
+        const n = separarOrdenesPhoenix(g.texto).length;
+        if (n) rutaGuardada = { texto: g.texto, en: g.en, n };
+    } else if (g && DB.db) DB.set('rutaTexto', '').catch(() => {});
     actualizarBorrarRuta();
+    pintarRecuperarRuta();
 }
 
 /* ---------------- Historial y prioridad de cada orden ---------------- */
@@ -10102,10 +10145,7 @@ async function buscarEnPhoenix() {
             + (r.truncado ? ` · ⚠️ Phoenix tiene ${r.total}: acota con zona o fechas` : '');
         estadoPhoenix(r.truncado ? `⚠️ Phoenix tiene ${r.total}: se trajeron las primeras ${lista.length}. Acota con zona o fechas.` : '', r.truncado ? 'error' : '');
         const texto = textoRutaPhx(lista);
-        elPhx('ruta-input').value = texto;
-        elPhx('ruta-input').dataset.dePhoenix = texto;
-        if (typeof actualizarBorrarRuta === 'function') actualizarBorrarRuta();
-        if (DB.db) DB.set('rutaTexto', texto);
+        guardarTextoRuta(texto);      // para ↻ y Recuperar (el cuadro "Pegar" no se llena)
         await armarRuta(lista, { fuente: 'phoenix', detalle });
     } catch (e) {
         mostrarAviso();
