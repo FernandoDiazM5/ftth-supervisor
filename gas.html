@@ -1162,6 +1162,7 @@
                                 <label class="text-xs font-semibold text-slate-600">N° de orden<input id="phx-orden" inputmode="numeric" autocomplete="off" oninput="pintarMasFiltrosPhoenix()" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-300"></label>
                                 <label class="text-xs font-semibold text-slate-600">DNI del cliente<input id="phx-dni" inputmode="numeric" autocomplete="off" oninput="pintarMasFiltrosPhoenix()" class="mt-0.5 w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-300"></label>
                             </div>
+                            <p class="text-xs text-slate-500 -mt-1">Con N° de orden o DNI se busca solo por ese dato (todas las fechas, estados y zonas).</p>
                         </div>
                         <!-- Acción principal a todo el ancho; Limpiar y Recargar listas como enlaces debajo -->
                         <button type="button" id="btn-phx-buscar" onclick="buscarEnPhoenix()" class="phx-boton w-full bg-blue-600 hover:bg-blue-700 text-white text-base font-bold rounded-xl px-4 h-12 flex items-center justify-center gap-2 disabled:opacity-60"><i data-lucide="search" class="w-5 h-5"></i> Traer órdenes</button>
@@ -3285,7 +3286,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-02 23:09';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-03 12:37';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -10165,6 +10166,14 @@ function leerFiltrosPhoenix() {
     marcarFaltaPhx('phx-zona', falta.zona);
     // si el problema está en "Más filtros" (región, tipo, cuadrilla mal escritos), que se vea
     if (avisos.some(x => /la región|el tipo|la cuadrilla/.test(x))) pintarMasFiltrosPhoenix(true);
+    // Búsqueda puntual: solo el N° de orden o el DNI. Si se mandan también la fecha (hoy), los estados, la empresa
+    // o la zona, Phoenix exige que la orden cumpla todo y casi siempre devuelve 0 (p. ej. un DNI cuya orden es de ayer).
+    if (puntual) {
+        const solo = {};
+        if (orden) solo.OrdenId = orden;
+        if (filtros.NumeDocu) solo.NumeDocu = filtros.NumeDocu;
+        return { filtros: solo, estados: [], avisos: [] };   // los demás filtros no se usan, así que tampoco bloquean
+    }
     return { filtros, estados: phxSel.estado.map(s => s.id), avisos };
 }
 
@@ -10237,18 +10246,25 @@ async function buscarEnPhoenix() {
         });
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
         const lista = ordenesDePaginasPhx(r.paginas);
-        const nombres = phxSel.estado.map(s => s.text);
+        const puntualR = !!(filtros.OrdenId || filtros.NumeDocu);
+        const busco = filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu : '';
+        const nombres = puntualR ? [] : phxSel.estado.map(s => s.text);
         const fechas = filtros.fechaEstaDesde ? filtros.fechaEstaDesde + (filtros.fechaEstaHasta && filtros.fechaEstaHasta !== filtros.fechaEstaDesde ? '–' + filtros.fechaEstaHasta : '') : '';
-        const lugar = (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || '';
+        const lugar = puntualR ? '' : (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || '';
         if (!lista.length) {
             mostrarAviso();
             if (r.total) { estadoPhoenix(`Phoenix dijo ${r.total} pero no se pudo leer la tabla (¿cambió la página?). Usa "Pegar".`, 'error'); return; }
+            if (puntualR) {
+                estadoPhoenix(`🔍 <b>0 resultados.</b> Phoenix no tiene órdenes con ${esc(busco)}. Revisa el número.`, 'vacio');
+                mostrarToast('Phoenix: 0 resultados para ' + busco);
+                return;
+            }
             const donde = [nombres.join(' + '), lugar, fechas].filter(Boolean).join(' · ');
             estadoPhoenix(`🔍 <b>0 resultados.</b> Phoenix no tiene órdenes con esos filtros${donde ? ' (' + esc(donde) + ')' : ''}. Prueba con otra fecha, estado o zona.`, 'vacio');
             mostrarToast('Phoenix: 0 resultados con esos filtros');
             return;
         }
-        const detalle = [nombres.join(' + ') || 'Todos los estados', fechas || (filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu : ''), lugar].filter(Boolean).join(' · ')
+        const detalle = (puntualR ? [busco + ' · todas las fechas y estados'] : [nombres.join(' + ') || 'Todos los estados', fechas, lugar]).filter(Boolean).join(' · ')
             + (r.truncado ? ` · ⚠️ Phoenix tiene ${r.total}: acota con zona o fechas` : '');
         estadoPhoenix(r.truncado ? `⚠️ Phoenix tiene ${r.total}: se trajeron las primeras ${lista.length}. Acota con zona o fechas.` : '', r.truncado ? 'error' : '');
         const texto = textoRutaPhx(lista);
