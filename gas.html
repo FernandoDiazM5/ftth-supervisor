@@ -2642,6 +2642,8 @@ function irA(pantalla) {
     if (!pantallaPermitida(pantalla)) { if (pantallaActual !== pantalla && PANTALLAS[pantalla].modulo) mostrarToast('No tienes acceso a ese módulo'); pantalla = primeraPantallaPermitida(); }
     // Cambiar de pantalla cierra las ventanas abiertas (sus entradas del historial quedan como pasos vacíos)
     if (capasHistorial.length) { const c = capasHistorial; capasHistorial = []; c.forEach(id => document.getElementById(id).classList.add('hidden')); }
+    // Volver a "Nueva" desde otra pantalla con el resultado de una supervisión ya guardada: formulario limpio
+    if (pantalla === 'nueva' && pantallaActual && pantallaActual !== 'nueva' && typeof resultadoEnPantalla === 'function' && resultadoEnPantalla()) nuevaInspeccion(true);
     // Se muestra al instante (quien llama puede seguir trabajando en la pantalla) y luego se anota la dirección
     mostrarPantalla(pantalla);
     if (location.hash !== '#/' + pantalla) location.hash = '#/' + pantalla;
@@ -3202,8 +3204,8 @@ function verResultado(id) {
     });
 }
 
-function nuevaInspeccion() {
-    limpiarFormulario();
+function nuevaInspeccion(silencio) {
+    limpiarFormulario(silencio);
     document.getElementById('resultado').classList.add('hidden');
     document.getElementById('wizard').classList.remove('hidden');
     document.getElementById('wizard-pasos').classList.remove('hidden');
@@ -3286,7 +3288,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-03 12:37';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-03 15:28';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -5998,7 +6000,7 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
     mostrarToast(editada ? 'Supervisión actualizada' : nuevos.length ? `Guardado. Técnico nuevo registrado: ${nuevos.join(', ')}` : "Inspección guardada y reporte generado");
 });
 
-function limpiarFormulario() {
+function limpiarFormulario(silencio) {
     borrarBorrador();
     editandoId = null;
     if (typeof pintarAvisoEdicion === 'function') pintarAvisoEdicion();
@@ -6031,7 +6033,7 @@ function limpiarFormulario() {
     delete document.getElementById('f_tipo_unidad').dataset.manual;
     aplicarPrefsForms();
     Object.keys(catalogoFallas).forEach(k => toggleDetalleCategoria(k, false));
-    mostrarToast("Formulario reiniciado");
+    if (!silencio) mostrarToast("Formulario reiniciado");
 }
 
 
@@ -9328,6 +9330,8 @@ function supervisarDesdeRuta(i) {
     if (!o || !pantallaPermitida('nueva')) return;
     const cargar = () => {
         switchTab('nueva');
+        // la anterior ya se guardó y su resultado sigue en pantalla: se empieza con el formulario limpio
+        if (typeof resultadoEnPantalla === 'function' && resultadoEnPantalla()) nuevaInspeccion();
         irAPaso(1);
         if (o.d && o.d.de_phoenix) cargarDatosPhoenix(o.d, o.texto);    // traída de Phoenix: ya viene leída
         else { document.getElementById('raw-input').value = o.texto; parseRawText(); }
@@ -10656,8 +10660,15 @@ function hayInspeccionEnCurso(campos, marcas) {
         || marcas.some(([n, val]) => n.startsWith('falla_') || val === 'Incorrecto'));
 }
 
-// Foto del formulario en este momento (o null si está vacío)
+// Con la pantalla de resultado a la vista, la supervisión ya se guardó (el formulario sigue lleno detrás)
+function resultadoEnPantalla() {
+    const w = document.getElementById('wizard');
+    return !!(w && w.classList.contains('hidden'));
+}
+
+// Foto del formulario en este momento (o null si está vacío o si ya se guardó)
 function capturarBorrador() {
+    if (resultadoEnPantalla()) return null;     // no es "en curso": no pedir guardarla ni apartarla otra vez
     const campos = {}, marcas = [];
     document.querySelectorAll('#audit-form input, #audit-form select, #audit-form textarea').forEach(el => {
         if (el.type === 'file') return;
