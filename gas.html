@@ -123,6 +123,26 @@
             #ruta-mapa { height: calc(100vh - 3.25rem) !important; height: calc(100dvh - 3.25rem) !important; min-height: 220px !important; max-height: none !important; }
         }
 
+        /* ---------- D · Zonas de toque cómodas (pantallas táctiles) ----------
+           Botones, campos y selectores de estas pantallas: mínimo 44 px de alto (lo recomendado para el dedo).
+           Los enlaces de texto subrayados ("Ver en el mapa", "Revisar", "Reintentar"…) tienen un área de toque
+           invisible más grande, así no cambia el diseño. Los pines y controles de los mapas no se tocan. */
+        @media (max-width: 1023px), (pointer: coarse) {
+            :is(#view-usuarios, #view-config, #view-historial, #view-pendientes, #view-tecnicos)
+                :is(button, select, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color])):not(.underline):not(#usuarios-marcas button):not(#usuarios-mapa button) { min-height: 44px; }
+            [data-vista-ruta] { min-height: 44px; }
+            #view-config label.cursor-pointer { min-height: 44px; }   /* "Restaurar respaldo" (etiqueta con archivo) */
+            :is(#view-usuarios, #view-config, #view-historial, #view-pendientes, #view-tecnicos, #ruta-gps, #usuarios-mapa-ficha)
+                :is(button.underline, a.underline) { position: relative; }
+            :is(#view-usuarios, #view-config, #view-historial, #view-pendientes, #view-tecnicos, #ruta-gps, #usuarios-mapa-ficha)
+                :is(button.underline, a.underline)::after { content: ''; position: absolute; top: -14px; bottom: -14px; left: -3px; right: -3px; }
+        }
+
+        /* ---------- E · Letra legible en Usuarios y Ajustes ----------
+           Mínimo 12 px; 11 px solo en etiquetas tipo chip (módulos, ADMIN). */
+        :is(#view-usuarios, #view-config) .text-\[11px\] { font-size: 12px !important; line-height: 1.45; }
+        :is(#view-usuarios, #view-config) .text-\[10px\] { font-size: 11px !important; }
+
         /* Ruta del día: en el celular se ve el mapa o la lista; en computadora (≥1024 px) los dos */
         @media (max-width: 1023px) { .ruta-oculta { display: none !important; } }
 
@@ -3232,7 +3252,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-02 21:08';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-02 21:19';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
