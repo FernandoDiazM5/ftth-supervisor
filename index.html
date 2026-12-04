@@ -3308,7 +3308,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-03 22:41';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-03 22:46';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -9122,7 +9122,19 @@ function ordenarRuta() {
    (con cuántas), y cada una se cuenta con el otro filtro aplicado. Motivo de finalización solo aparece si alguna
    orden lo trae (en postventa viene vacío: queda solo Partner). */
 let filtroRuta = { partner: '', motivo: '' };
-const partnerRuta = o => String(partnerDe(o.d.proveedor || '') || '').trim().toUpperCase();
+// El partner se reconoce contra la lista oficial (PARTNERS), primero en Proveedor y luego en la cuadrilla:
+// al recuperar o pegar, Proveedor puede venir mezclado con el cliente ("ROSA … RESIDENCIAL TLI SGA").
+const sinTildeRuta = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+function partnerRuta(o) {
+    if (o._partner !== undefined) return o._partner;
+    const lista = (typeof PARTNERS !== 'undefined' ? PARTNERS : []).slice().sort((a, b) => b.length - a.length);
+    const buscar = txt => {
+        const t = ' ' + sinTildeRuta(txt).replace(/[^A-Z0-9&]+/g, ' ') + ' ';
+        return lista.find(p => t.includes(' ' + sinTildeRuta(p).replace(/[^A-Z0-9&]+/g, ' ').trim() + ' '));
+    };
+    const p = buscar(o.d.proveedor) || buscar(o.d.cuadrilla) || String(partnerDe(o.d.proveedor || '') || '').trim().toUpperCase();
+    return (o._partner = p);
+}
 const motivoRuta = o => String(o.d.motivo_fin || '').trim().toUpperCase();
 const pasaFiltroRuta = (o, sin) => (sin === 'partner' || !filtroRuta.partner || partnerRuta(o) === filtroRuta.partner)
     && (sin === 'motivo' || !filtroRuta.motivo || motivoRuta(o) === filtroRuta.motivo);
@@ -9237,7 +9249,7 @@ function renderRuta() {
                     <div class="flex flex-wrap gap-1 mt-1">
                         ${d.estado ? chipRuta(esc(d.estado), claseEstadoRuta(d.estado)) : ''}
                         ${distanciaChipRuta(o)}
-                        ${partnerDe(d.proveedor || '') ? chipRuta(esc(partnerDe(d.proveedor)), 'bg-slate-100 text-slate-700') : ''}
+                        ${partnerRuta(o) ? chipRuta(esc(partnerRuta(o)), 'bg-slate-100 text-slate-700') : ''}
                     </div>
                     ${lineaTrabajoRuta(d)}
                     ${d.cuadrilla ? `<p class="flex items-start gap-1.5 text-xs font-semibold text-slate-800 mt-1 leading-snug">${icR('users', 'w-3.5 h-3.5 mt-px text-slate-500')}<span class="min-w-0">${esc(d.cuadrilla)}</span></p>` : ''}
