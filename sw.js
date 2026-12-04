@@ -1,5 +1,5 @@
 // Service worker: la app abre sin señal. Los datos van y vienen de Sheets por la red.
-const CACHE = 'ftth-631d205b76';
+const CACHE = 'ftth-12e9347558';
 const BASICOS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASICOS)).then(() => self.skipWaiting())); });
 const TESELAS = 'ftth-teselas';   // mapa de las zonas recorridas (para usarlo sin señal); no se borra al actualizar
@@ -20,7 +20,8 @@ self.addEventListener('fetch', e => {
   }
   if (/script\.google(usercontent)?\.com|accounts\.google\.com|openstreetmap|nominatim/.test(u.hostname)) return;   // datos y direcciones: red
   if (r.mode === 'navigate') {                                       // la app: red primero (versión nueva), si no hay señal la guardada
-    e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(CACHE).then(k => k.put('./index.html', c)); return res; })
+    e.respondWith(fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {   // no-cache: siempre pregunta si hay versión nueva (GitHub Pages deja 10 min en caché)
+ const c = res.clone(); caches.open(CACHE).then(k => k.put('./index.html', c)); return res; })
       .catch(() => caches.match('./index.html')));
     return;
   }
