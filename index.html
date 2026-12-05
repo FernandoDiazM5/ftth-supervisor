@@ -3536,7 +3536,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-05 07:40';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-05 07:47';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -11168,7 +11168,7 @@ async function seguirCajaTriaje(caja, ver) {
     const pintarEspera = txt => { box.innerHTML = tarjetaT(`Caja ${esc(caja)}`, `<p class="text-[13px] text-slate-600">${girando(txt)}</p>`); };
     pintarEspera('Triando toda la caja (tarda cerca de 1 minuto)…');
     let job;
-    // El portal limita las consultas por IP: si pide esperar, se reintenta solo (3 veces, cada 20 s)
+    // El portal hace un triaje de caja a la vez (y limita por IP): si pide esperar, se reintenta solo cada 20 s (hasta 5 min)
     for (let intento = 1; !job; intento++) {
         try {
             const j = await llamarApiSinBarra('triajeCaja', { caja });
@@ -11178,8 +11178,8 @@ async function seguirCajaTriaje(caja, ver) {
         } catch (e) {
             if (ver !== triajeVer) return;
             const msg = String(e.message || e);
-            if (/esperar|ocupado|muchas consultas/i.test(msg) && intento < 4) {
-                pintarEspera(`El portal pidió esperar: reintento ${intento} de 3 en 20 s…`);
+            if (/espera|en curso|ocupado|muchas consultas/i.test(msg) && intento < 16) {
+                pintarEspera(`${/en curso/i.test(msg) ? 'El portal está terminando otro triaje de caja' : 'El portal pidió esperar'}: se reintenta solo en 20 s (intento ${intento} de 15)…`);
                 await new Promise(ok => setTimeout(ok, 20000));
                 if (ver !== triajeVer) return;
                 continue;
