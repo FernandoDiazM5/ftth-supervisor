@@ -189,6 +189,9 @@
         /* Pestañas de la ficha que no entran: borde derecho difuminado (se deslizan) */
         .ficha-tabs.tabs-desliza { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
         details.menu-ficha > summary::-webkit-details-marker { display: none; }
+
+        /* Estudio de averías: causa raíz desplegable */
+        details.avr-causa > summary::-webkit-details-marker { display: none; }
     </style>
 </head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
@@ -3564,7 +3567,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-08 22:57';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-08 23:20';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -11423,6 +11426,14 @@ async function cargarDiaAverias(fecha) {
 // Averías del día dentro del alcance
 const averiasAlcance = () => avrDia ? avrDia.av.filter(x => enAlcance(x.region, x.distrito)) : [];
 
+// Motivos de una causa: los 8 más frecuentes y el resto como "Otros motivos" → [[motivo, n], ...]
+function motivosDeFamilia(av, k) {
+    const m = contar(av.filter(x => x.fam === k), x => String(x.motivo || '(sin motivo)').trim());
+    const orden = Object.entries(m).sort((a, b) => b[1] - a[1]);
+    if (orden.length <= 8) return orden;
+    return orden.slice(0, 8).concat([['Otros motivos', orden.slice(8).reduce((t, x) => t + x[1], 0)]]);
+}
+
 function contar(lista, fn) { const m = {}; lista.forEach(x => { const k = fn(x); if (k !== null && k !== undefined && k !== '') m[k] = (m[k] || 0) + 1; }); return m; }
 
 function barraAvr(etiqueta, n, total, color, extra = '') {
@@ -11454,9 +11465,14 @@ function pintarInformeAverias() {
 
     // Causa raíz
     const fam = contar(av, x => x.fam), sub = contar(av.filter(x => x.fam === 'CON'), x => x.sub || 'otro');
-    const causa = cajaAvr(tituloAvr('Causa raíz (motivo de finalización)', 'Qué se encontró al cerrar')
-        + AVR_FAM_ORDEN.filter(k => fam[k]).map(k => barraAvr(nomFam(k), fam[k], n, AVR_COLOR[k])
-            + (k === 'CON' ? `<div class="pl-3 border-l-2 border-blue-100 ml-1">${Object.keys(sub).sort((a, b) => sub[b] - sub[a]).map(s => barraAvr(s === 'otro' ? 'Otro conector' : nomSub(s), sub[s], fam.CON, '#93c5fd')).join('')}</div>` : '')).join(''));
+    // Cada causa se abre en sus motivos de finalización (texto de Phoenix) con su % dentro de la causa
+    const causa = cajaAvr(tituloAvr('Causa raíz (motivo de finalización)', 'Toca una causa para ver sus motivos')
+        + AVR_FAM_ORDEN.filter(k => fam[k]).map(k => {
+            const mot = motivosDeFamilia(av, k);
+            const resumenCon = k === 'CON' ? `<p class="text-[11px] text-slate-500 mb-1">${Object.keys(sub).sort((a, b) => sub[b] - sub[a]).map(x => `${x === 'otro' ? 'Otro conector' : nomSub(x)} ${pct(sub[x], fam.CON)}%`).join(' · ')}</p>` : '';
+            return `<details class="avr-causa" open><summary class="list-none cursor-pointer">${barraAvr(nomFam(k), fam[k], n, AVR_COLOR[k], ' ▾')}</summary>
+                <div class="pl-3 border-l-2 ml-1 mb-1" style="border-color:${AVR_COLOR[k]}55">${resumenCon}${mot.map(([m, c]) => barraAvr(esc(m), c, fam[k], AVR_COLOR[k] + '88')).join('')}</div></details>`;
+        }).join(''));
 
     // Responsable
     const resp = contar(av, x => x.resp);
@@ -11608,6 +11624,10 @@ async function descargarExcelAverias() {
         XL.utils.book_append_sheet(libro, XL.utils.json_to_sheet(resumen), 'Resumen');
         XL.utils.book_append_sheet(libro, XL.utils.json_to_sheet(detalle), 'Detalle');
         XL.utils.book_append_sheet(libro, XL.utils.json_to_sheet(dist), 'Distritos');
+        const motivos = [];
+        AVR_FAM_ORDEN.filter(k => fam[k]).forEach(k => Object.entries(contar(av.filter(x => x.fam === k), x => String(x.motivo || '(sin motivo)').trim())).sort((a, b) => b[1] - a[1])
+            .forEach(([m, c]) => motivos.push({ 'Causa raíz': nomFam(k), 'Motivo de finalización': m, 'Averías': c, '% de la causa': pct(c, fam[k]), '% del total': pct(c, n) })));
+        XL.utils.book_append_sheet(libro, XL.utils.json_to_sheet(motivos), 'Motivos');
         XL.utils.book_append_sheet(libro, XL.utils.json_to_sheet(tend), 'Tendencia');
         if (avrTasas) {
             const t = (avrTodo || !alcanceConfigurado()) ? avrTasas.todo : avrTasas.conf;
@@ -11728,7 +11748,9 @@ async function encolarAverias(reanalizar) {
     let r;
     try { r = await llamarApi('averiasEncolar', reanalizar ? { dias: 62, reanalizar: true } : { dias }); } catch (e) { r = { ok: false, error: e.message }; }
     if (!r || !r.ok) return mostrarToast((r && r.error) || 'No se pudo encolar');
-    mostrarToast(reanalizar ? 'Reanálisis en cola: empieza en 1 minuto' : `${r.agregadas} día(s) en cola: empieza en 1 minuto`);
+    mostrarToast(reanalizar ? 'Reanálisis en cola: empieza en 1 minuto'
+        : r.agregadas ? `${r.agregadas} día(s) en cola: empieza en 1 minuto${r.guardadas ? ` · ${r.guardadas} ya guardados no se vuelven a consultar` : ''}`
+        : 'Esos días ya están guardados: no se vuelven a consultar en Phoenix');
     avrIndice.cola = r.cola;
     pintarCabeceraAverias();
 }
