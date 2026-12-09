@@ -2095,7 +2095,13 @@ function enviarApi(action, payload) {
             const m = /(Service invoked too many times[^<]*|Exceeded maximum execution time|tiempo de ejecución[^<]*|[Ss]ervice unavailable[^<]*|Límite[^<]*)/.exec(txt);
             throw new Error('Google no respondió bien' + (m ? ': ' + m[1].trim() : ' (intenta en un momento)'));
         }
-    }, e => { throw new Error(e && e.name === 'AbortError' ? 'Google tardó demasiado en responder' : 'Sin conexión con Google'); })
+    }, e => {
+        if (e && e.name === 'AbortError') throw new Error('Google tardó demasiado en responder');
+        // fetch falló sin respuesta: o el celular no tiene internet o la conexión se cortó a mitad (señal débil)
+        const err = new Error(navigator.onLine === false ? 'Tu celular está sin internet' : 'No llegó la respuesta de Google (señal débil o se cortó la conexión)');
+        err.red = true;
+        throw err;
+    })
       .finally(() => { if (t) clearTimeout(t); });
 }
 
@@ -3616,7 +3622,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-09 08:23';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-09 11:24';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -10885,9 +10891,9 @@ async function buscarEnPhoenix() {
     // Si algo sale mal con la entrada plegada, se abre para que se vea el aviso
     const mostrarAviso = () => { if (plegada) plegarEntradaRuta(false); };
     try {
-        const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados }, segundos => {
-            boton.innerHTML = girando('En cola…');
-            estadoPhoenix(girando(textoColaPhx(segundos)));
+        const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados }, (segundos, intento, motivo) => {
+            boton.innerHTML = girando(motivo === 'red' ? 'Reintentando…' : 'En cola…');
+            estadoPhoenix(girando(textoColaPhx(segundos, intento, motivo)));
             if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando('En cola…');
         });
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
@@ -10919,7 +10925,10 @@ async function buscarEnPhoenix() {
         await armarRuta(lista, { fuente: 'phoenix', detalle });
     } catch (e) {
         mostrarAviso();
-        estadoPhoenix('Phoenix: ' + esc(e.message || e), 'error');
+        // Error de conexión: no es de Phoenix; se ofrece reintentar ahí mismo
+        const red = e && e.red;
+        estadoPhoenix((red ? '📶 ' : 'Phoenix: ') + esc(textoErrorPhx(e.message || e))
+            + ` <button type="button" onclick="buscarEnPhoenix()" class="ml-1 underline font-bold">Reintentar</button>`, 'error');
         if (plegada) pintarResumenRuta();
     } finally { ocupadoPhoenix(false); boton.innerHTML = textoBoton; }
 }
@@ -10934,8 +10943,17 @@ const phxEsperaDe = err => {
 };
 async function llamarPhoenixEnCola(action, payload, alEsperar) {
     const inicio = Date.now();
+    let cortes = 0;
     for (let intento = 1; ; intento++) {
-        const r = await llamarApi(action, payload);
+        let r;
+        try { r = await llamarApi(action, payload); }
+        catch (e) {
+            // Conexión cortada: se reintenta sola hasta 2 veces (si la búsqueda sí llegó, el turno de 20 s se espera abajo)
+            if (!e || !e.red || !navigator.onLine || ++cortes > 2) throw e;
+            if (alEsperar) alEsperar(4, intento, 'red');
+            await new Promise(res => setTimeout(res, 4000));
+            continue;
+        }
         const espera = r && !r.ok ? phxEsperaDe(r.error) : -1;
         if (espera < 0 || !navigator.onLine || Date.now() - inicio > PHX_COLA_MAX_MS) return r;
         const s = espera || Math.min(4 + intento * 2, 12);     // ocupado: 6, 8, 10, 12 s…
@@ -10943,7 +10961,11 @@ async function llamarPhoenixEnCola(action, payload, alEsperar) {
         await new Promise(res => setTimeout(res, s * 1000));
     }
 }
-const textoColaPhx = s => `En cola… Phoenix atiende una búsqueda a la vez (otro supervisor está buscando). Reintento en ${s} s.`;
+// Los errores internos de Phoenix (.NET) se muestran en palabras simples
+const textoErrorPhx = m => /object reference not set|nullreference/i.test(String(m || '')) ? 'Phoenix tuvo un error interno con esta consulta. Reintenta en unos segundos.' : String(m || '');
+const textoColaPhx = (s, intento, motivo) => motivo === 'red'
+    ? `Se cortó la conexión con Google. Reintentando en ${s} s…`
+    : `En cola… Phoenix atiende una búsqueda a la vez (otro supervisor está buscando). Reintento en ${s} s.`;
 
 // Nueva inspección › paso 1: N° de OT → la orden se llena sola
 async function traerOrdenPhoenix() {
@@ -10955,9 +10977,9 @@ async function traerOrdenPhoenix() {
     const antes = boton.innerHTML;
     boton.innerHTML = girando('Buscando…');
     try {
-        const r = await llamarPhoenixEnCola('phoenixOrden', { orden }, segundos => {
-            boton.innerHTML = girando('En cola…');
-            mostrarToast(textoColaPhx(segundos));
+        const r = await llamarPhoenixEnCola('phoenixOrden', { orden }, (segundos, intento, motivo) => {
+            boton.innerHTML = girando(motivo === 'red' ? 'Reintentando…' : 'En cola…');
+            mostrarToast(textoColaPhx(segundos, intento, motivo));
         });
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
         const todas = ordenesDePaginasPhx(r.paginas);
@@ -10966,7 +10988,7 @@ async function traerOrdenPhoenix() {
         cargarDatosPhoenix(o.d, o.texto);
         caja.value = '';
     } catch (e) {
-        mostrarToast('Phoenix: ' + (e.message || e));
+        mostrarToast((e && e.red ? '📶 ' : 'Phoenix: ') + (e.message || e));
     } finally { boton.disabled = false; boton.innerHTML = antes; }
 }
 
@@ -11008,13 +11030,13 @@ async function abrirFotosPhoenix(ordenDada) {
     lucide.createIcons();
     let r;
     try {
-        r = await llamarPhoenixEnCola('phoenixFotosOrden', { orden }, s => {
-            if (ver === phxFotosVer) caja.innerHTML = `<p class="text-sm text-slate-600 py-6 text-center">${girando(textoColaPhx(s))}</p>`;
+        r = await llamarPhoenixEnCola('phoenixFotosOrden', { orden }, (s, intento, motivo) => {
+            if (ver === phxFotosVer) caja.innerHTML = `<p class="text-sm text-slate-600 py-6 text-center">${girando(textoColaPhx(s, intento, motivo))}</p>`;
         });
     } catch (e) { r = { ok: false, error: e.message }; }
     if (ver !== phxFotosVer) return;
     if (!r || !r.ok) {
-        caja.innerHTML = `<div class="py-6 text-center space-y-3"><p class="text-sm text-red-700">No se pudieron traer las fotos: ${esc((r && r.error) || 'sin respuesta')}</p>
+        caja.innerHTML = `<div class="py-6 text-center space-y-3"><p class="text-sm text-red-700">No se pudieron traer las fotos: ${esc(textoErrorPhx((r && r.error) || 'sin respuesta'))}</p>
             <button type="button" onclick="abrirFotosPhoenix('${orden}')" class="h-11 px-4 rounded-xl border border-slate-300 text-sm font-bold text-slate-700">Reintentar</button></div>`;
         return;
     }
