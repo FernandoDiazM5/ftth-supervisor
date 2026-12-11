@@ -265,6 +265,18 @@
                     <button type="button" data-plantilla-tipo="completa" onclick="cambiarTipoPlantilla('completa')" class="flex-1 text-xs font-bold rounded-lg py-2">Datos completos</button>
                     <button type="button" data-plantilla-tipo="breve" onclick="cambiarTipoPlantilla('breve')" class="flex-1 text-xs font-bold rounded-lg py-2">Breve</button>
                 </div>
+                <p id="plantilla-tec" class="text-[11px] -mt-1"></p>
+                <!-- Elegir qué campos salen (se recuerda en el celular, por pestaña) -->
+                <div>
+                    <button type="button" onclick="abrirCamposPlantilla()" class="text-xs font-bold text-blue-700 py-1.5">⚙️ Elegir campos</button>
+                    <div id="plantilla-campos-panel" class="hidden mt-1 border border-slate-200 rounded-xl p-2.5 space-y-2">
+                        <div id="plantilla-campos" class="flex flex-wrap gap-1.5"></div>
+                        <div class="flex justify-between items-center">
+                            <button type="button" onclick="restablecerCamposPlantilla()" class="text-xs font-semibold text-slate-500 py-1">Restablecer</button>
+                            <button type="button" onclick="abrirCamposPlantilla(false)" class="text-xs font-bold text-blue-700 py-1">Listo</button>
+                        </div>
+                    </div>
+                </div>
                 <textarea id="plantilla-texto" rows="12" oninput="plantillaEditada = true" class="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-[13px] leading-relaxed font-mono outline-none focus:ring-2 focus:ring-blue-500"></textarea>
                 <p class="text-[11px] text-slate-400 -mt-1">Puedes editar el texto antes de enviarlo.</p>
                 <div id="plantilla-destinos" class="space-y-1.5"></div>
@@ -1188,9 +1200,9 @@
                                 <label class="text-xs font-semibold text-slate-600">Hasta<span class="relative block mt-0.5"><input type="date" id="phx-hasta" oninput="fechaVaciaPhx(this)" onchange="fechaVaciaPhx(this)" class="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-300"><span class="fecha-ph hidden pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-base lg:text-sm text-slate-400 font-normal">dd/mm/aaaa</span></span></label>
                             </div>
                         </div>
-                        <!-- Estado OT: botones (un toque marca / desmarca). Opcional: ninguno = todos los estados -->
+                        <!-- Estado OT: botones (un toque marca / desmarca). Obligatorio: al menos uno -->
                         <div>
-                            <p class="text-xs font-semibold text-slate-600">Estado OT <span class="font-normal text-slate-500">· uno o varios (ninguno = todos)</span></p>
+                            <p class="text-xs font-semibold text-slate-600">Estado OT <span class="font-normal text-slate-500">· elige al menos uno</span> <span class="text-red-500">*</span></p>
                             <div id="phx-estados" class="mt-1.5 flex flex-wrap gap-1.5 rounded-lg"></div>
                         </div>
                         <div class="grid grid-cols-2 gap-2">
@@ -1708,6 +1720,7 @@
             <div class="min-w-0">
                 <p id="overlay-carga-texto" class="text-sm font-bold text-slate-800">Cargando la app…</p>
                 <p id="overlay-carga-detalle" class="text-xs text-slate-500 mt-0.5"></p>
+                <button type="button" id="overlay-carga-cancelar" onclick="cancelarCarga()" class="hidden mt-3 min-h-[40px] px-4 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 active:bg-slate-100">Cancelar</button>
             </div>
         </div>
     </div>
@@ -3214,12 +3227,23 @@ function pintarBarraCarga() {
 
 let overlayNivel = 0;
 let overlayTimer = null;
-function mostrarCarga(texto, detalle = '') {
+let overlayAlCancelar = null;
+// opciones.alCancelar: muestra el botón "Cancelar" (y la espera máxima sube a 5 min: la cola de Phoenix puede tardar)
+function mostrarCarga(texto, detalle = '', opciones = {}) {
     overlayNivel++;
     actualizarCarga(texto, detalle);
+    overlayAlCancelar = opciones.alCancelar || null;
+    const bc = document.getElementById('overlay-carga-cancelar');
+    if (bc) bc.classList.toggle('hidden', !overlayAlCancelar);
     document.getElementById('overlay-carga').classList.remove('hidden');
     clearTimeout(overlayTimer);
-    overlayTimer = setTimeout(() => { overlayNivel = 0; ocultarCarga(true); }, 90000);   // nunca se queda pegada
+    overlayTimer = setTimeout(() => { overlayNivel = 0; ocultarCarga(true); }, overlayAlCancelar ? 300000 : 90000);   // nunca se queda pegada
+}
+function cancelarCarga() {
+    const f = overlayAlCancelar;
+    overlayAlCancelar = null;
+    ocultarCarga(true);
+    if (f) f();
 }
 function actualizarCarga(texto, detalle) {
     if (texto !== undefined) document.getElementById('overlay-carga-texto').textContent = texto;
@@ -3229,6 +3253,9 @@ function ocultarCarga(forzar) {
     overlayNivel = forzar ? 0 : Math.max(0, overlayNivel - 1);
     if (overlayNivel) return;
     clearTimeout(overlayTimer);
+    overlayAlCancelar = null;
+    const bc = document.getElementById('overlay-carga-cancelar');
+    if (bc) bc.classList.add('hidden');
     document.getElementById('overlay-carga').classList.add('hidden');
 }
 // Ejecuta fn mostrando la pantalla de espera (mínimo 300 ms para que no parpadee)
@@ -3612,7 +3639,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-09 11:24';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-10 21:47';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -3878,6 +3905,18 @@ function puntosCeldaPhx(col, x) {
 }
 const COLS_VARIAS_LINEAS = /^(cliente|direccion|trabajo|submotivo|proceso|otro|distrito|proveedor|tipo_cliente)$/;
 const continuaCeldaPhx = (col, x) => col === 'otro' ? 0.2 : (ES_TEXTO(x) && !ES_NUM(x) && !RE_ESTADO_OT.test(x) ? 0.5 : 0);
+// Ajuste por celda completa. Cliente = iniciales del avatar ("OF") + nombre (+ tipo): si la celda se queda solo con
+// las iniciales, el nombre se corre a la columna siguiente (Proveedeor) y el cliente sale como "Of".
+const RE_INICIALES_PHX = /^[A-ZÁÉÍÓÚÑ]{1,3}$/;
+// El tipo ("Residencial") va al final de la celda Cliente, nunca al inicio de Proveedeor.
+function ajusteCeldaPhx(col, lineas) {
+    if (col === 'proveedor') return RE_TIPO_CLIENTE.test(lineas[0] || '') && lineas.length > 1 ? -1 : 0;
+    if (col !== 'cliente') return 0;
+    let v = 0;
+    if (lineas.length > 1 && RE_TIPO_CLIENTE.test(lineas[lineas.length - 1])) v += 0.5;
+    if (RE_INICIALES_PHX.test(lineas[0] || '')) v += lineas.length === 1 ? -1 : 1;
+    return v;
+}
 
 // Reparte las líneas en filas × columnas con el mejor puntaje. Devuelve [{ celdas: [[líneas de la col 0], …] }]
 function filasPorTitulos(cols, t) {
@@ -3901,6 +3940,7 @@ function filasPorTitulos(cols, t) {
                     let ok = true;
                     for (let k = 1; k < L; k++) { const pc = COLS_VARIAS_LINEAS.test(col) ? continuaCeldaPhx(col, t[p + k]) : 0; if (!pc) { ok = false; break; } v += pc; }
                     if (!ok) break;
+                    v += ajusteCeldaPhx(col, t.slice(p, p + L));
                 }
                 const nf = f || L > 0 ? 1 : 0;
                 const desde = { p, c, f, L };
@@ -3952,6 +3992,16 @@ function datosPorTitulos(cols, celdas) {
             default: d[col] = d[col] || uno;
         }
     });
+    // Cliente con solo las iniciales del avatar: el nombre quedó al inicio de la columna siguiente (Proveedeor)
+    if (RE_INICIALES_PHX.test(d.cliente || '')) {
+        const jc = cols.indexOf('cliente'), sig = celdas[jc + 1] || [];
+        if (cols[jc + 1] === 'proveedor' && sig.length > 1 && !RE_TIPO_CLIENTE.test(sig[0])) {
+            d.cliente = sig[0];
+            const resto = sig.slice(1);
+            if (resto.length > 1 && RE_TIPO_CLIENTE.test(resto[0])) { d.tipo_cliente = d.tipo_cliente || resto[0]; resto.shift(); }
+            d.proveedor = resto.join(' ').trim();
+        } else d.cliente = '';
+    }
     // Fecha sin nombre claro: se usa donde falte
     fechasSueltas.forEach(f => { const c = ['fecha_programada', 'fecha_estado', 'fecha_visita'].find(k => !d[k]); if (c) d[c] = f; });
     // Contrata: si no hay columna, sale de la cuadrilla ("K 12 VISUAL SGA FRANKLIN …" → "VISUAL SGA")
@@ -10112,6 +10162,118 @@ let plantillaOrden = null;
 let plantillaTipo = 'completa';
 let plantillaEditada = false;
 
+// Campos que puede llevar cada plantilla (en este orden). `def` = sale por defecto. Se eligen en "Elegir campos".
+const PLANTILLA_CAMPOS = {
+    completa: [
+        ['tipo_sup', 'Tipo de supervisión', true], ['ticket', 'Ticket', true], ['pedido', 'Pedido', true], ['trabajo', 'Trabajo', true],
+        ['estado', 'Estado', true], ['fecha_programada', 'Fecha programada', true], ['fecha_estado', 'Último cambio de estado', true],
+        ['fecha_visita', 'Fecha de visita', true], ['fecha_solicitud', 'Fecha de solicitud', true],
+        ['cliente', 'Cliente', true], ['dni', 'DNI del cliente', true], ['telefono', 'Teléfono', true], ['direccion', 'Dirección', true],
+        ['region', 'Región', true], ['coords', 'Coordenadas Phoenix', true],
+        ['cto', 'CTO', true], ['nodo', 'Nodo', true], ['puerto', 'Puerto', true],
+        ['cuadrilla', 'Cuadrilla', true], ['dni_tec1', 'DNI técnico 1 (vacío)', true], ['placa', 'Nro de placa (vacío)', true], ['contrata', 'Contrata', true]
+    ].map(([k, n, def]) => ({ k, n, def })),
+    breve: [
+        ['cuadrilla', 'Cuadrilla', true], ['trabajo', 'Trabajo', true], ['direccion', 'Dirección', true], ['coords', 'Coordenadas Phoenix', true],
+        ['cto', 'CTO', true], ['nodo', 'Nodo', false], ['puerto', 'Puerto', true]
+    ].map(([k, n, def]) => ({ k, n, def }))
+};
+let plantillaCampos = null;        // { completa: { clave: true/false }, breve: {…} } (se guarda en el celular)
+const campoPlantillaVisible = (tipo, k) => {
+    const c = PLANTILLA_CAMPOS[tipo].find(x => x.k === k);
+    const g = plantillaCampos && plantillaCampos[tipo];
+    return g && k in g ? !!g[k] : !!(c && c.def);
+};
+async function cargarCamposPlantilla() {
+    if (plantillaCampos) return;
+    try { plantillaCampos = (DB.db && await DB.get('plantillaCampos')) || {}; } catch (e) { plantillaCampos = {}; }
+}
+function guardarCamposPlantilla() { if (DB.db) DB.set('plantillaCampos', plantillaCampos).catch(() => {}); }
+
+// Datos técnicos de Phoenix (CTO, nodo, puerto): se piden al abrir la plantilla y se recuerdan en el celular
+const phxTecMemoria = {};
+async function datosTecnicosGuardados(orden) {
+    if (phxTecMemoria[orden]) return phxTecMemoria[orden];
+    try { const g = DB.db ? await DB.get('phxDatosTec') : null; if (g && g[orden]) return (phxTecMemoria[orden] = g[orden]); } catch (e) {}
+    return null;
+}
+async function guardarDatosTecnicos(orden, t) {
+    phxTecMemoria[orden] = t;
+    if (!DB.db) return;
+    try {
+        const g = (await DB.get('phxDatosTec')) || {};
+        g[orden] = t;
+        // solo las últimas 300 órdenes
+        const claves = Object.keys(g).sort((a, b) => (g[b].ts || 0) - (g[a].ts || 0));
+        claves.slice(300).forEach(k => delete g[k]);
+        await DB.set('phxDatosTec', g);
+    } catch (e) {}
+}
+let plantillaTecVer = 0;
+function pintarEstadoTecPlantilla(html) { const el = document.getElementById('plantilla-tec'); if (el) el.innerHTML = html || ''; }
+async function cargarDatosTecnicosPlantilla(o, forzar) {
+    const orden = String((o.d && o.d.orden) || '').replace(/\D/g, '').replace(/^0+/, '');
+    if (!orden) { pintarEstadoTecPlantilla(''); return; }
+    const ver = ++plantillaTecVer;
+    const previo = forzar ? null : await datosTecnicosGuardados(orden);
+    if (previo) { o.tec = previo; pintarEstadoTecPlantilla(resumenTecPlantilla(previo, true)); return; }
+    if (!puedePhoenixRuta()) { pintarEstadoTecPlantilla('<span class="text-slate-400">CTO, nodo y puerto: sin acceso a Phoenix</span>'); return; }
+    if (!navigator.onLine) { pintarEstadoTecPlantilla('<span class="text-slate-400">CTO, nodo y puerto: sin conexión</span>'); return; }
+    pintarEstadoTecPlantilla(girando('Trayendo CTO, nodo y puerto de Phoenix…'));
+    try {
+        const r = await llamarPhoenixEnCola('phoenixDatosTecnicos', { orden });
+        if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
+        const t = { cto: r.cto || '', nodo: r.nodo || '', puerto: r.puerto || '', datos: r.datos || [], ts: Date.now() };
+        await guardarDatosTecnicos(orden, t);
+        if (ver !== plantillaTecVer || plantillaOrden !== o) return;      // ya se abrió otra orden
+        o.tec = t;
+        pintarEstadoTecPlantilla(resumenTecPlantilla(t, false));
+        if (!plantillaEditada) document.getElementById('plantilla-texto').value = textoPlantilla(o, plantillaTipo);
+    } catch (e) {
+        if (ver !== plantillaTecVer) return;
+        pintarEstadoTecPlantilla(`<span class="text-red-600">CTO, nodo y puerto: ${esc(textoErrorPhx(e.message || e))}</span> <button type="button" onclick="cargarDatosTecnicosPlantilla(plantillaOrden, true)" class="underline font-bold text-blue-700">Reintentar</button>`);
+    }
+}
+function resumenTecPlantilla(t, guardado) {
+    const partes = [t.cto && 'CTO ' + t.cto, t.nodo && 'Nodo ' + t.nodo, t.puerto && 'Puerto ' + t.puerto].filter(Boolean);
+    return (partes.length ? `<span class="text-slate-600">${esc(partes.join(' · '))}</span>` : '<span class="text-slate-400">Phoenix no tiene CTO, nodo ni puerto para esta orden</span>')
+        + (guardado ? ` <button type="button" onclick="cargarDatosTecnicosPlantilla(plantillaOrden, true)" class="underline text-blue-700">Actualizar</button>` : '');
+}
+
+// Panel "Elegir campos": una casilla por campo de la pestaña actual
+function pintarCamposPlantilla() {
+    const caja = document.getElementById('plantilla-campos');
+    if (!caja) return;
+    caja.innerHTML = PLANTILLA_CAMPOS[plantillaTipo].map(c => {
+        const on = campoPlantillaVisible(plantillaTipo, c.k);
+        return `<label class="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg border text-xs font-semibold cursor-pointer ${on ? 'border-blue-300 bg-blue-50 text-blue-800' : 'border-slate-200 bg-white text-slate-500'}">
+            <input type="checkbox" class="accent-blue-600" ${on ? 'checked' : ''} onchange="alternarCampoPlantilla('${c.k}', this.checked)">${esc(c.n)}</label>`;
+    }).join('');
+}
+function abrirCamposPlantilla(abrir) {
+    const p = document.getElementById('plantilla-campos-panel');
+    if (!p) return;
+    const ver = abrir === undefined ? p.classList.contains('hidden') : abrir;
+    p.classList.toggle('hidden', !ver);
+    if (ver) pintarCamposPlantilla();
+}
+function alternarCampoPlantilla(k, on) {
+    plantillaCampos = plantillaCampos || {};
+    plantillaCampos[plantillaTipo] = Object.assign({}, plantillaCampos[plantillaTipo], { [k]: !!on });
+    guardarCamposPlantilla();
+    pintarCamposPlantilla();
+    plantillaEditada = false;
+    document.getElementById('plantilla-texto').value = textoPlantilla(plantillaOrden, plantillaTipo);
+}
+function restablecerCamposPlantilla() {
+    plantillaCampos = plantillaCampos || {};
+    delete plantillaCampos[plantillaTipo];
+    guardarCamposPlantilla();
+    pintarCamposPlantilla();
+    plantillaEditada = false;
+    document.getElementById('plantilla-texto').value = textoPlantilla(plantillaOrden, plantillaTipo);
+}
+
 // Phoenix escribe todo en mayúsculas: para el reporte se pasa a "Tipo Título", sin tocar códigos ni siglas
 const SIGLAS = ['ONT', 'SGA', 'SGI', 'CTO', 'NAP', 'FTTH', 'WIN', 'TLI', 'DNI', 'OT', 'HFC', 'GPON', 'ATC', 'SAC', 'II', 'III', 'IV'];
 const MENORES = ['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'a', 'en', 'con', 'por', 'para', 'al', 'o', 'u', 'sin'];
@@ -10137,43 +10299,52 @@ function textoPlantilla(o, tipo) {
     const frio = /finaliz|cancel|anul|liquid|cerrad/i.test(d.estado || '');
     const tipoSup = frio ? 'En frío' : 'En caliente';
     const trabajo = tituloNatural(trabajoOrden(d));
-    const campo = (etiqueta, valor) => valor ? `*${etiqueta}:* ${valor}` : null;   // null = no hay dato
+    const ver = k => campoPlantillaVisible(tipo, k);
+    const campo = (k, etiqueta, valor) => ver(k) && valor ? `*${etiqueta}:* ${valor}` : null;   // null = oculto o sin dato
     const unir = arr => arr.filter(x => x !== null && x !== undefined && x !== false).join('\n').replace(/\n{3,}/g, '\n\n').trim();
     const contrata = partnerDe(d.proveedor || '');      // sin "SGA": es el sistema, no la contrata
     const cuadrilla = String(d.cuadrilla || '').trim().toUpperCase();   // tal cual viene de Phoenix: "K 2 MOTOWIN POSTVENTA KAJOMI ROWAN RAMIREZ PULIDO"
+    const tec = o.tec || {};                             // datos técnicos de Phoenix (CTO, nodo, puerto), si ya llegaron
+    const cto = String(tec.cto || '').trim(), nodo = tituloNatural(tec.nodo), puerto = String(tec.puerto || '').trim();
 
     if (tipo === 'breve') {
+        const red = [ver('cto') && cto && 'CTO ' + cto, ver('puerto') && puerto && 'Puerto ' + puerto, ver('nodo') && nodo && 'Nodo ' + nodo].filter(Boolean).join(' · ');
         return unir([
-            `*OT ${d.orden || '-'}* · ${cuadrilla}`,
-            trabajo || null,
-            lugar || null,
-            coords ? `Coordenadas Phoenix: ${coords}` : null
+            `*OT ${d.orden || '-'}*` + (ver('cuadrilla') && cuadrilla ? ` · ${cuadrilla}` : ''),
+            ver('trabajo') && trabajo || null,
+            ver('direccion') && lugar || null,
+            ver('coords') && coords ? `Coordenadas Phoenix: ${coords}` : null,
+            red || null
         ]);
     }
     return unir([
         `*DATOS DE LA ORDEN DE TRABAJO ${d.orden || ''}*`.trim(),
         '',
-        campo('Tipo de supervisión', tipoSup),
-        campo('Ticket', d.ticket),
-        campo('Pedido', d.pedido),
-        campo('Trabajo', trabajo),
-        campo('Estado', [tituloNatural(d.estado), d.prioridad && 'prioridad ' + String(d.prioridad).toLowerCase()].filter(Boolean).join(', ')),
-        campo('Fecha programada', d.fecha_programada),
-        campo('Último cambio de estado', d.fecha_estado),
-        campo('Fecha de visita', d.fecha_visita),
-        campo('Fecha de solicitud', d.fecha_solicitud),
+        campo('tipo_sup', 'Tipo de supervisión', tipoSup),
+        campo('ticket', 'Ticket', d.ticket),
+        campo('pedido', 'Pedido', d.pedido),
+        campo('trabajo', 'Trabajo', trabajo),
+        campo('estado', 'Estado', [tituloNatural(d.estado), d.prioridad && 'prioridad ' + String(d.prioridad).toLowerCase()].filter(Boolean).join(', ')),
+        campo('fecha_programada', 'Fecha programada', d.fecha_programada),
+        campo('fecha_estado', 'Último cambio de estado', d.fecha_estado),
+        campo('fecha_visita', 'Fecha de visita', d.fecha_visita),
+        campo('fecha_solicitud', 'Fecha de solicitud', d.fecha_solicitud),
         '',
-        campo('Cliente', [tituloNatural(d.cliente), d.tipo_cliente && `(${tituloNatural(d.tipo_cliente)})`].filter(Boolean).join(' ')),
-        campo('DNI', d.dni_cliente),
-        campo('Teléfono', d.telefono),
-        campo('Dirección', lugar),
-        campo('Región', tituloNatural(d.region)),
-        campo('Coordenadas Phoenix', coords),
+        campo('cliente', 'Cliente', [tituloNatural(d.cliente), d.tipo_cliente && `(${tituloNatural(d.tipo_cliente)})`].filter(Boolean).join(' ')),
+        campo('dni', 'DNI', d.dni_cliente),
+        campo('telefono', 'Teléfono', d.telefono),
+        campo('direccion', 'Dirección', lugar),
+        campo('region', 'Región', tituloNatural(d.region)),
+        campo('coords', 'Coordenadas Phoenix', coords),
         '',
-        campo('Cuadrilla', cuadrilla),
-        '*DNI técnico 1:* ',      // los completo a mano después de copiar
-        '*Nro de placa:* ',
-        campo('Contrata', contrata)
+        campo('cto', 'CTO', cto),
+        campo('nodo', 'Nodo', nodo),
+        campo('puerto', 'Puerto', puerto),
+        '',
+        campo('cuadrilla', 'Cuadrilla', cuadrilla),
+        ver('dni_tec1') ? '*DNI técnico 1:* ' : null,      // los completo a mano después de copiar
+        ver('placa') ? '*Nro de placa:* ' : null,
+        campo('contrata', 'Contrata', contrata)
     ]);
 }
 
@@ -10186,10 +10357,13 @@ function destinosReporte(d) {
         .map(c => ({ nombre: c.nombre, rol: c.rol === 'Otro' ? (c.contrata || 'Contacto') : c.rol, tel: String(c.telefono || '').replace(/\D/g, ''), chat: c.telegram_chat_id }));
 }
 
-function abrirPlantilla(i) {
+async function abrirPlantilla(i) {
     plantillaOrden = rutaOrdenes[i];
     if (!plantillaOrden) return;
     plantillaEditada = false;
+    await cargarCamposPlantilla();
+    abrirCamposPlantilla(false);
+    pintarEstadoTecPlantilla('');
     document.getElementById('plantilla-titulo').textContent = `OT ${plantillaOrden.d.orden || '-'} · ${plantillaOrden.d.cliente || ''}`;
     preguntarCopia(false);
     const destinos = destinosReporte(plantillaOrden.d);
@@ -10203,6 +10377,7 @@ function abrirPlantilla(i) {
         </button>`).join('');
     cambiarTipoPlantilla('completa');
     document.getElementById('plantilla-modal').classList.remove('hidden');
+    cargarDatosTecnicosPlantilla(plantillaOrden);         // CTO, nodo y puerto llegan después (no bloquea)
 }
 
 function cambiarTipoPlantilla(tipo) {
@@ -10214,6 +10389,7 @@ function cambiarTipoPlantilla(tipo) {
         b.classList.toggle('bg-white', on); b.classList.toggle('shadow', on); b.classList.toggle('text-blue-700', on);
         b.classList.toggle('text-slate-500', !on);
     });
+    if (!document.getElementById('plantilla-campos-panel').classList.contains('hidden')) pintarCamposPlantilla();
 }
 
 function cerrarPlantilla() { document.getElementById('plantilla-modal').classList.add('hidden'); }
@@ -10801,11 +10977,14 @@ function leerFiltrosPhoenix() {
     // Lo obligatorio (salvo búsqueda puntual por N° de orden o DNI)
     const puntual = !!(orden || dni);
     const falta = {
-        fecha: !puntual && !desde      // lo único obligatorio: sin fecha Phoenix busca entre casi 2 millones de órdenes
+        fecha: !puntual && !desde,     // sin fecha Phoenix busca entre casi 2 millones de órdenes
+        estado: !puntual && !phxSel.estado.length
     };
     if (falta.fecha) avisos.push(phxRango ? 'Pon la fecha "desde"' : 'Pon la fecha');
+    if (falta.estado) avisos.push('Elige al menos un estado de OT');
     marcarFaltaPhx(phxRango ? 'phx-desde' : 'phx-fecha', falta.fecha);
-    ['phx-estados', 'phx-empresa', 'phx-zona'].forEach(id => marcarFaltaPhx(id, false));
+    ['phx-empresa', 'phx-zona'].forEach(id => marcarFaltaPhx(id, false));
+    marcarFaltaPhx('phx-estados', falta.estado);
     // si el problema está en "Más filtros" (región, tipo, cuadrilla mal escritos), que se vea
     if (avisos.some(x => /la región|el tipo|la cuadrilla/.test(x))) pintarMasFiltrosPhoenix(true);
     // Búsqueda puntual: solo el N° de orden o el DNI. Si se mandan también la fecha (hoy), los estados, la empresa
@@ -10878,14 +11057,21 @@ async function buscarEnPhoenix() {
     boton.innerHTML = girando('Buscando en Phoenix…');
     estadoPhoenix(girando('Consultando Phoenix…'));
     if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando('Actualizando desde Phoenix…');
+    // Pantalla de espera con "Cancelar" (como al sincronizar con Google Sheets)
+    const corte = { cancelado: false };
+    const detalleBusqueda = filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu
+        : [phxSel.estado.map(s => s.text).join(' + '), (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || ''].filter(Boolean).join(' · ');
+    mostrarCarga('Buscando en Phoenix…', detalleBusqueda, { alCancelar: () => { corte.cancelado = true; } });
     // Si algo sale mal con la entrada plegada, se abre para que se vea el aviso
     const mostrarAviso = () => { if (plegada) plegarEntradaRuta(false); };
     try {
         const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados }, (segundos, intento, motivo) => {
             boton.innerHTML = girando(motivo === 'red' ? 'Reintentando…' : 'En cola…');
             estadoPhoenix(girando(textoColaPhx(segundos, intento, motivo)));
+            actualizarCarga(motivo === 'red' ? 'Reintentando…' : 'En cola en Phoenix…', textoColaPhx(segundos, intento, motivo));
             if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando('En cola…');
-        });
+        }, corte);
+        ocultarCarga(true);
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
         const lista = ordenesDePaginasPhx(r.paginas);
         const puntualR = !!(filtros.OrdenId || filtros.NumeDocu);
@@ -10914,6 +11100,13 @@ async function buscarEnPhoenix() {
         if (typeof reiniciarFiltrosRuta === 'function' && !actualizandoRutaPhx) reiniciarFiltrosRuta();   // búsqueda nueva: sin filtros; ↻ los conserva
         await armarRuta(lista, { fuente: 'phoenix', detalle });
     } catch (e) {
+        ocultarCarga(true);
+        if (e && e.cancelado) {
+            estadoPhoenix('Búsqueda cancelada.');
+            mostrarToast('Búsqueda en Phoenix cancelada');
+            if (plegada) pintarResumenRuta();
+            return;
+        }
         mostrarAviso();
         // Error de conexión: no es de Phoenix; se ofrece reintentar ahí mismo
         const red = e && e.red;
@@ -10931,24 +11124,37 @@ const phxEsperaDe = err => {
     if (m) return Math.min(Number(m[1]) + 1, 30);
     return /búsqueda en Phoenix en curso|Phoenix está ocupado/.test(String(err || '')) ? 0 : -1;   // -1: no es de turno
 };
-async function llamarPhoenixEnCola(action, payload, alEsperar) {
+// corte = { cancelado }: al cancelar se deja de esperar enseguida (la respuesta que llegue después se ignora)
+// y no se reintenta más. Lanza { cancelado: true }.
+async function llamarPhoenixEnCola(action, payload, alEsperar, corte) {
     const inicio = Date.now();
     let cortes = 0;
+    const errCancelado = () => Object.assign(new Error('cancelado'), { cancelado: true });
+    // Espera la promesa, pero se suelta en cuanto se cancela (revisa cada 200 ms)
+    const hastaCancelar = prom => !corte ? prom : new Promise((ok, mal) => {
+        let listo = false;
+        const vigia = setInterval(() => { if (corte.cancelado && !listo) { listo = true; clearInterval(vigia); mal(errCancelado()); } }, 200);
+        prom.then(v => { if (!listo) { listo = true; clearInterval(vigia); ok(v); } },
+            e => { if (!listo) { listo = true; clearInterval(vigia); mal(e); } });
+    });
+    const dormir = ms => hastaCancelar(new Promise(res => setTimeout(res, ms)));
     for (let intento = 1; ; intento++) {
+        if (corte && corte.cancelado) throw errCancelado();
         let r;
-        try { r = await llamarApi(action, payload); }
+        try { r = await hastaCancelar(llamarApi(action, payload)); }
         catch (e) {
+            if (e && e.cancelado) throw e;
             // Conexión cortada: se reintenta sola hasta 2 veces (si la búsqueda sí llegó, el turno de 20 s se espera abajo)
             if (!e || !e.red || !navigator.onLine || ++cortes > 2) throw e;
             if (alEsperar) alEsperar(4, intento, 'red');
-            await new Promise(res => setTimeout(res, 4000));
+            await dormir(4000);
             continue;
         }
         const espera = r && !r.ok ? phxEsperaDe(r.error) : -1;
         if (espera < 0 || !navigator.onLine || Date.now() - inicio > PHX_COLA_MAX_MS) return r;
         const s = espera || Math.min(4 + intento * 2, 12);     // ocupado: 6, 8, 10, 12 s…
         if (alEsperar) alEsperar(s, intento);
-        await new Promise(res => setTimeout(res, s * 1000));
+        await dormir(s * 1000);
     }
 }
 // Los errores internos de Phoenix (.NET) se muestran en palabras simples
@@ -10966,11 +11172,14 @@ async function traerOrdenPhoenix() {
     boton.disabled = true;
     const antes = boton.innerHTML;
     boton.innerHTML = girando('Buscando…');
+    const corte = { cancelado: false };
+    mostrarCarga('Buscando en Phoenix…', 'OT ' + orden, { alCancelar: () => { corte.cancelado = true; } });
     try {
         const r = await llamarPhoenixEnCola('phoenixOrden', { orden }, (segundos, intento, motivo) => {
             boton.innerHTML = girando(motivo === 'red' ? 'Reintentando…' : 'En cola…');
-            mostrarToast(textoColaPhx(segundos, intento, motivo));
-        });
+            actualizarCarga(motivo === 'red' ? 'Reintentando…' : 'En cola en Phoenix…', textoColaPhx(segundos, intento, motivo));
+        }, corte);
+        ocultarCarga(true);
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
         const todas = ordenesDePaginasPhx(r.paginas);
         const o = todas.find(x => String(x.d.orden) === orden) || todas[0];
@@ -10978,6 +11187,8 @@ async function traerOrdenPhoenix() {
         cargarDatosPhoenix(o.d, o.texto);
         caja.value = '';
     } catch (e) {
+        ocultarCarga(true);
+        if (e && e.cancelado) { mostrarToast('Búsqueda en Phoenix cancelada'); return; }
         mostrarToast((e && e.red ? '📶 ' : 'Phoenix: ') + (e.message || e));
     } finally { boton.disabled = false; boton.innerHTML = antes; }
 }
