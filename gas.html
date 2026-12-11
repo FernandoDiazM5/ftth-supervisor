@@ -3639,7 +3639,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-10 21:47';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-10 22:22';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -9993,6 +9993,7 @@ function pintarFichaPin() {
                     ${lineaTrabajoRuta(d)}
                     ${d.cuadrilla ? `<p class="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mt-1">${icR('users', 'w-3.5 h-3.5 text-slate-500')}<span class="truncate">${esc(d.cuadrilla)}</span></p>` : ''}
                     ${lugar ? `<p class="flex items-center gap-1.5 text-xs text-slate-600 mt-0.5">${icR('map-pin', 'w-3.5 h-3.5 text-slate-400')}<span class="truncate">${esc(lugar)}</span></p>` : ''}
+                    ${o.lat !== null && typeof abrirZonaOrden === 'function' ? `<button type="button" onclick="abrirZonaOrden(${i})" class="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-700 py-1">${icR('locate-fixed', 'w-3.5 h-3.5')}Ver zona alrededor</button>` : ''}
                 </div>
                 <button type="button" onclick="cerrarFichaPin()" aria-label="Cerrar" class="shrink-0 -mt-2 -mr-2 w-10 h-10 rounded-lg text-slate-400 flex items-center justify-center">${icR('x', 'w-4 h-4')}</button>
             </div>
@@ -10216,14 +10217,14 @@ async function cargarDatosTecnicosPlantilla(o, forzar) {
     if (!orden) { pintarEstadoTecPlantilla(''); return; }
     const ver = ++plantillaTecVer;
     const previo = forzar ? null : await datosTecnicosGuardados(orden);
-    if (previo) { o.tec = previo; pintarEstadoTecPlantilla(resumenTecPlantilla(previo, true)); return; }
+    if (previo && previo.v === 2) { o.tec = previo; pintarEstadoTecPlantilla(resumenTecPlantilla(previo, true)); return; }
     if (!puedePhoenixRuta()) { pintarEstadoTecPlantilla('<span class="text-slate-400">CTO, nodo y puerto: sin acceso a Phoenix</span>'); return; }
     if (!navigator.onLine) { pintarEstadoTecPlantilla('<span class="text-slate-400">CTO, nodo y puerto: sin conexión</span>'); return; }
     pintarEstadoTecPlantilla(girando('Trayendo CTO, nodo y puerto de Phoenix…'));
     try {
         const r = await llamarPhoenixEnCola('phoenixDatosTecnicos', { orden });
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
-        const t = { cto: r.cto || '', nodo: r.nodo || '', puerto: r.puerto || '', datos: r.datos || [], ts: Date.now() };
+        const t = { v: 2, cto: r.cto || '', cto_campo: r.cto_campo || '', cajas: r.cajas || [], nodo: r.nodo || '', puerto: r.puerto || '', datos: r.datos || [], ts: Date.now() };
         await guardarDatosTecnicos(orden, t);
         if (ver !== plantillaTecVer || plantillaOrden !== o) return;      // ya se abrió otra orden
         o.tec = t;
