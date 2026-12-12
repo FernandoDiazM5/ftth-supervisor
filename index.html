@@ -1692,6 +1692,12 @@
                     <span data-solo-admin class="text-[11px] text-slate-500 self-center">Contactos (cuadrillas, supervisores de contrata, jefe) se editan en la hoja <b>Contactos</b>.</span>
                 </div>
             </div>
+            <div id="cfg-memdia" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
+                <p class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="hard-drive" class="w-4 h-4 text-blue-600"></i> Memoria del día</p>
+                <p class="text-[12px] text-slate-600">Fotos de Phoenix, órdenes traídas y el histórico de las CTO se guardan en este celular solo por hoy: volver a abrirlos es instantáneo, incluso sin señal. Mañana se borran solas. El estado en vivo siempre se consulta de nuevo.</p>
+                <p id="cfg-memdia-estado" class="text-[12px] text-slate-700"></p>
+                <button type="button" onclick="vaciarMemoriaDia()" class="min-h-[40px] px-3 rounded-xl border border-slate-300 text-xs font-bold text-slate-700">🗑️ Vaciar ahora</button>
+            </div>
             <div id="cfg-respaldo" data-solo-admin class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
                 <p class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="database" class="w-4 h-4 text-blue-600"></i> Datos: exportar y respaldo</p>
                 <div class="flex flex-wrap gap-2 ">
@@ -2044,6 +2050,178 @@ async function guardarTodo() {
     } catch (e) {
         mostrarToast('No se pudo guardar: ' + e.message);
     }
+}
+
+
+// core/memoria-dia.js — Memoria del día: lo que se trae de Phoenix y del triaje se guarda en el celular
+// solo durante el día (como una memoria temporal). Al abrir la app en un día nuevo se borra todo.
+//  - Base aparte ('supervisionDia') para no tocar la base principal de la app.
+//  - Cada registro: { k, dia, tipo, bytes, ts, val }. Tope ~200 MB: si se pasa, se borra lo más antiguo.
+//  - Tipos: foto (imagen de Phoenix), fotos (lista de tareas y fotos de una OT), ot (ficha de la OT), trjhist (histórico de una CTO).
+//  - Son fotos y datos de clientes: no salen del celular y se pueden vaciar al momento (Ajustes › Memoria del día).
+
+const MEMDIA_TOPE = 200 * 1024 * 1024;
+const MEMDIA_NOMBRES = { foto: 'fotos de Phoenix', fotos: 'listas de fotos', ot: 'órdenes', trjhist: 'históricos de CTO' };
+
+const MemDia = {
+    db: null,
+    abriendo: null,
+    hoy() {
+        const d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    },
+    abrir() {
+        if (this.db) return Promise.resolve(this.db);
+        if (this.abriendo) return this.abriendo;
+        this.abriendo = new Promise(res => {
+            let listo = false;
+            const fin = db => { if (!listo) { listo = true; this.db = db; this.abriendo = null; res(db); } };
+            setTimeout(() => fin(null), 5000);
+            try {
+                const r = indexedDB.open('supervisionDia', 1);
+                r.onupgradeneeded = () => { const s = r.result.createObjectStore('v', { keyPath: 'k' }); s.createIndex('ts', 'ts'); };
+                r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); this.db = null; }; fin(r.result); };
+                r.onerror = () => fin(null);
+                r.onblocked = () => fin(null);
+            } catch (e) { fin(null); }
+        });
+        return this.abriendo;
+    },
+    // Todo lo que no sea de hoy se borra (al abrir la app y al volver a ella)
+    async limpiarDiasAnteriores() {
+        const db = await this.abrir();
+        if (!db) return 0;
+        const hoy = this.hoy();
+        return new Promise(res => {
+            let n = 0;
+            try {
+                const tx = db.transaction('v', 'readwrite');
+                tx.objectStore('v').openCursor().onsuccess = ev => {
+                    const c = ev.target.result;
+                    if (!c) return;
+                    if (c.value.dia !== hoy) { c.delete(); n++; }
+                    c.continue();
+                };
+                tx.oncomplete = () => res(n);
+                tx.onerror = tx.onabort = () => res(n);
+            } catch (e) { res(n); }
+        });
+    },
+    async get(k) {
+        const db = await this.abrir();
+        if (!db) return null;
+        return new Promise(res => {
+            try {
+                const q = db.transaction('v').objectStore('v').get(k);
+                q.onsuccess = () => { const r = q.result; res(r && r.dia === this.hoy() ? r : null); };
+                q.onerror = () => res(null);
+            } catch (e) { res(null); }
+        });
+    },
+    async set(k, tipo, val) {
+        const db = await this.abrir();
+        if (!db) return false;
+        const bytes = typeof val === 'string' ? val.length : JSON.stringify(val).length;
+        if (bytes > 20 * 1024 * 1024) return false;
+        const ok = await new Promise(res => {
+            try {
+                const tx = db.transaction('v', 'readwrite');
+                tx.objectStore('v').put({ k, dia: this.hoy(), tipo, bytes, ts: Date.now(), val });
+                tx.oncomplete = () => res(true);
+                tx.onerror = tx.onabort = () => res(false);     // sin espacio: se sigue sin memoria
+            } catch (e) { res(false); }
+        });
+        if (ok) this.recortar();
+        return ok;
+    },
+    // Si se pasa del tope, se borra lo más antiguo
+    async recortar() {
+        const est = await this.estado();
+        if (est.bytes <= MEMDIA_TOPE) return;
+        const db = await this.abrir();
+        let sobra = est.bytes - MEMDIA_TOPE * 0.9;
+        await new Promise(res => {
+            try {
+                const tx = db.transaction('v', 'readwrite');
+                tx.objectStore('v').index('ts').openCursor().onsuccess = ev => {
+                    const c = ev.target.result;
+                    if (!c || sobra <= 0) return;
+                    sobra -= c.value.bytes || 0;
+                    c.delete();
+                    c.continue();
+                };
+                tx.oncomplete = tx.onerror = tx.onabort = () => res();
+            } catch (e) { res(); }
+        });
+    },
+    // { total, bytes, porTipo: { foto: { n, bytes } } }
+    async estado() {
+        const db = await this.abrir();
+        const r = { total: 0, bytes: 0, porTipo: {} };
+        if (!db) return r;
+        const hoy = this.hoy();
+        return new Promise(res => {
+            try {
+                const tx = db.transaction('v');
+                tx.objectStore('v').openCursor().onsuccess = ev => {
+                    const c = ev.target.result;
+                    if (!c) return;
+                    const v = c.value;
+                    if (v.dia === hoy) {
+                        r.total++; r.bytes += v.bytes || 0;
+                        const t = r.porTipo[v.tipo] || (r.porTipo[v.tipo] = { n: 0, bytes: 0 });
+                        t.n++; t.bytes += v.bytes || 0;
+                    }
+                    c.continue();
+                };
+                tx.oncomplete = () => res(r);
+                tx.onerror = tx.onabort = () => res(r);
+            } catch (e) { res(r); }
+        });
+    },
+    async vaciar() {
+        const db = await this.abrir();
+        if (!db) return;
+        await new Promise(res => {
+            try {
+                const tx = db.transaction('v', 'readwrite');
+                tx.objectStore('v').clear();
+                tx.oncomplete = tx.onerror = tx.onabort = () => res();
+            } catch (e) { res(); }
+        });
+    }
+};
+
+const tamanoMemDia = b => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const horaMemDia = ts => { const d = new Date(ts); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+
+// Ajustes › Memoria del día
+async function pintarMemoriaDia() {
+    const caja = document.getElementById('cfg-memdia-estado');
+    if (!caja) return;
+    const e = await MemDia.estado();
+    if (!e.total) { caja.innerHTML = 'Vacía. Se llena sola con lo que consultes hoy en Phoenix y en el triaje.'; return; }
+    const partes = Object.keys(e.porTipo).map(t => `${e.porTipo[t].n} ${MEMDIA_NOMBRES[t] || t}`);
+    caja.innerHTML = `<b>${esc(partes.join(' · '))}</b> · ${tamanoMemDia(e.bytes)}<br><span class="text-slate-500">Se borra sola mañana.</span>`;
+}
+async function vaciarMemoriaDia() {
+    if (!confirm('¿Vaciar la memoria del día? Se borran del celular las fotos y datos de Phoenix y del triaje guardados hoy. Se vuelven a traer cuando los abras.')) return;
+    await MemDia.vaciar();
+    if (typeof phxFotoDatos !== 'undefined') Object.keys(phxFotoDatos).forEach(k => delete phxFotoDatos[k]);
+    mostrarToast('Memoria del día vaciada');
+    pintarMemoriaDia();
+}
+
+// Al abrir la app y al volver a ella (por si quedó abierta de un día para otro)
+async function iniciarMemoriaDia() {
+    await MemDia.limpiarDiasAnteriores();
+    let dia = MemDia.hoy();
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || MemDia.hoy() === dia) return;
+        dia = MemDia.hoy();
+        MemDia.limpiarDiasAnteriores();
+        if (typeof phxFotoDatos !== 'undefined') Object.keys(phxFotoDatos).forEach(k => delete phxFotoDatos[k]);
+    });
 }
 
 
@@ -3037,7 +3215,7 @@ function mostrarPantalla(pantalla) {
     if (p.vista === 'qwin') renderQwin();
     if (p.vista === 'asistente') renderAsistente();
     if (p.vista === 'tecnicos') { modoFichas = p.modo; cambiarModoFichas(p.modo); }
-    if (p.vista === 'config') renderConfigSello();
+    if (p.vista === 'config') { renderConfigSello(); if (typeof pintarMemoriaDia === 'function') pintarMemoriaDia(); }
     if (p.vista === 'usuarios') renderUsuarios();
     if (p.vista === 'averias') renderAverias();
     if (p.vista === 'mas') renderMas();
@@ -3766,7 +3944,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-11 17:47';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-11 19:58';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -12299,7 +12477,10 @@ async function buscarEnPhoenix() {
     if (avisos.length) { estadoPhoenix(esc(avisos.join(' · ')), 'error'); return; }
     guardarFiltrosPhoenix();
     ocupadoPhoenix(true);
-    const boton = elPhx('btn-phx-buscar'), textoBoton = boton.innerHTML;
+    clearInterval(phxTimerPausa);
+    const boton = elPhx('btn-phx-buscar'), textoBoton = boton.dataset.textoOriginal || boton.innerHTML;
+    delete boton.dataset.textoOriginal;
+    let pausaSiguiente = 0;
     const plegada = elPhx('ruta-entrada').classList.contains('hidden');      // ↻ Actualizar desde el resumen
     boton.innerHTML = girando('Buscando en Phoenix…');
     estadoPhoenix(girando('Consultando Phoenix…'));
@@ -12312,14 +12493,17 @@ async function buscarEnPhoenix() {
     // Si algo sale mal con la entrada plegada, se abre para que se vea el aviso
     const mostrarAviso = () => { if (plegada) plegarEntradaRuta(false); };
     try {
-        const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados }, (segundos, intento, motivo) => {
-            boton.innerHTML = girando(motivo === 'red' ? 'Reintentando…' : 'En cola…');
-            estadoPhoenix(girando(textoColaPhx(segundos, intento, motivo)));
-            actualizarCarga(motivo === 'red' ? 'Reintentando…' : 'En cola en Phoenix…', textoColaPhx(segundos, intento, motivo));
-            if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando('En cola…');
+        // busq: identifica esta búsqueda para poder cortarla en el servidor; fresco: ↻ siempre consulta Phoenix
+        const busq = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+        const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados, busq, fresco: !!actualizandoRutaPhx }, (segundos, intento, motivo, info) => {
+            boton.innerHTML = girando(botonColaPhx(segundos, motivo, info));
+            estadoPhoenix(girando(textoColaPhx(segundos, intento, motivo, info)));
+            actualizarCarga(motivo === 'red' ? 'Reintentando…' : info && info.tipo === 'pausa' ? 'Pausa corta…' : 'Phoenix ocupado…', textoColaPhx(segundos, intento, motivo, info));
+            if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando(botonColaPhx(segundos, motivo, info));
         }, corte);
         ocultarCarga(true);
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
+        pausaSiguiente = Number(r.pausa) || 0;
         const lista = ordenesDePaginasPhx(r.paginas);
         const puntualR = !!(filtros.OrdenId || filtros.NumeDocu || filtros.CodiSeguiClien);
         const busco = filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu : filtros.CodiSeguiClien ? 'pedido ' + filtros.CodiSeguiClien : '';
@@ -12340,7 +12524,8 @@ async function buscarEnPhoenix() {
             return;
         }
         const detalle = (puntualR ? [busco + ' · todas las fechas y estados'] : [nombres.join(' + ') || 'Todos los estados', fechas, lugar]).filter(Boolean).join(' · ')
-            + (r.truncado ? ` · ⚠️ Phoenix tiene ${r.total}: acota con zona o fechas` : '');
+            + (r.truncado ? ` · ⚠️ Phoenix tiene ${r.total}: acota con zona o fechas` : '')
+            + (r.cache ? ` · misma búsqueda de hace ${r.hace || 0} s (↻ para consultar de nuevo)` : '');
         estadoPhoenix(r.truncado ? `⚠️ Phoenix tiene ${r.total}: se trajeron las primeras ${lista.length}. Acota con zona o fechas.` : '', r.truncado ? 'error' : '');
         const texto = textoRutaPhx(lista);
         guardarTextoRuta(texto);      // para ↻ y Recuperar (el cuadro "Pegar" no se llena)
@@ -12360,23 +12545,32 @@ async function buscarEnPhoenix() {
         estadoPhoenix((red ? '📶 ' : 'Phoenix: ') + esc(textoErrorPhx(e.message || e))
             + ` <button type="button" onclick="buscarEnPhoenix()" class="ml-1 underline font-bold">Reintentar</button>`, 'error');
         if (plegada) pintarResumenRuta();
-    } finally { ocupadoPhoenix(false); boton.innerHTML = textoBoton; }
+    } finally { ocupadoPhoenix(false); boton.innerHTML = textoBoton; cuentaPausaPhx(pausaSiguiente); }
 }
 
-// ---------- Cola automática: Phoenix atiende una búsqueda a la vez (una sola cuenta de WIN para todos) ----------
-// Si el servidor responde "ocupado" / "espera N s", la app espera su turno sola y reintenta (máx. 4 min).
+// ---------- Cola automática: Phoenix atiende una consulta a la vez (una sola cuenta de WIN para todos) ----------
+// El servidor ya espera solo cuando faltan pocos segundos. Si responde "Espera N s" (pausa entre búsquedas) o
+// "Phoenix ocupado: <qué>", la app cuenta hacia atrás, segundo a segundo, y reintenta sola (máx. 4 min).
 const PHX_COLA_MAX_MS = 4 * 60000;
+let phxInfoCola = null;            // { tipo: 'pausa' | 'ocupado', que } del último aviso del servidor
 const phxEsperaDe = err => {
-    const m = String(err || '').match(/Espera (\d+) s antes de otra búsqueda/);
-    if (m) return Math.min(Number(m[1]) + 1, 30);
-    return /búsqueda en Phoenix en curso|Phoenix está ocupado/.test(String(err || '')) ? 0 : -1;   // -1: no es de turno
+    const t = String(err || '');
+    const m = t.match(/Espera (\d+) s antes de otra búsqueda/);
+    if (m) return { s: Math.min(Number(m[1]) + 1, 30), tipo: 'pausa' };
+    const o = t.match(/Phoenix ocupado: (.*?)(?: \(desde hace \d+ s\))?$/);
+    if (o) return { s: 0, tipo: 'ocupado', que: o[1] };
+    if (/búsqueda en Phoenix en curso|Phoenix está ocupado/.test(t)) return { s: 0, tipo: 'ocupado', que: '' };
+    return null;                                                  // no es de turno
 };
-// corte = { cancelado }: al cancelar se deja de esperar enseguida (la respuesta que llegue después se ignora)
-// y no se reintenta más. Lanza { cancelado: true }.
+// corte = { cancelado }: al cancelar se deja de esperar enseguida, se avisa al servidor para que corte la búsqueda
+// (libera el turno al instante) y no se reintenta más. Lanza { cancelado: true }.
 async function llamarPhoenixEnCola(action, payload, alEsperar, corte) {
     const inicio = Date.now();
     let cortes = 0;
-    const errCancelado = () => Object.assign(new Error('cancelado'), { cancelado: true });
+    const errCancelado = () => {
+        if (payload && payload.busq) llamarApi('phoenixCancelar', { busq: payload.busq }).catch(() => {});
+        return Object.assign(new Error('cancelado'), { cancelado: true });
+    };
     // Espera la promesa, pero se suelta en cuanto se cancela (revisa cada 200 ms)
     const hastaCancelar = prom => !corte ? prom : new Promise((ok, mal) => {
         let listo = false;
@@ -12391,40 +12585,72 @@ async function llamarPhoenixEnCola(action, payload, alEsperar, corte) {
         try { r = await hastaCancelar(llamarApi(action, payload)); }
         catch (e) {
             if (e && e.cancelado) throw e;
-            // Conexión cortada: se reintenta sola hasta 2 veces (si la búsqueda sí llegó, el turno de 20 s se espera abajo)
+            // Conexión cortada: se reintenta sola hasta 2 veces
             if (!e || !e.red || !navigator.onLine || ++cortes > 2) throw e;
+            phxInfoCola = null;
             if (alEsperar) alEsperar(4, intento, 'red');
             await dormir(4000);
             continue;
         }
-        const espera = r && !r.ok ? phxEsperaDe(r.error) : -1;
-        if (espera < 0 || !navigator.onLine || Date.now() - inicio > PHX_COLA_MAX_MS) return r;
-        const s = espera || Math.min(4 + intento * 2, 12);     // ocupado: 6, 8, 10, 12 s…
-        if (alEsperar) alEsperar(s, intento);
-        await dormir(s * 1000);
+        if (r && r.cancelado) throw Object.assign(new Error('cancelado'), { cancelado: true });
+        const espera = r && !r.ok ? phxEsperaDe(r.error) : null;
+        if (!espera || !navigator.onLine || Date.now() - inicio > PHX_COLA_MAX_MS) { phxInfoCola = null; return r; }
+        phxInfoCola = espera;
+        const total = espera.s || Math.min(3 + intento * 2, 12);     // ocupado: 5, 7, 9, 11, 12 s…
+        for (let quedan = total; quedan > 0; quedan--) {             // cuenta regresiva visible
+            if (alEsperar) alEsperar(quedan, intento, '', espera);
+            await dormir(1000);
+        }
     }
 }
 // Los errores internos de Phoenix (.NET) se muestran en palabras simples
 const textoErrorPhx = m => /object reference not set|nullreference/i.test(String(m || '')) ? 'Phoenix tuvo un error interno con esta consulta. Reintenta en unos segundos.' : String(m || '');
-const textoColaPhx = (s, intento, motivo) => motivo === 'red'
+const textoColaPhx = (s, intento, motivo, info = phxInfoCola) => motivo === 'red'
     ? `Se cortó la conexión con Google. Reintentando en ${s} s…`
-    : `En cola… Phoenix atiende una búsqueda a la vez (otro supervisor está buscando). Reintento en ${s} s.`;
+    : info && info.tipo === 'pausa' ? `Puedes buscar en ${s} s · pausa corta entre búsquedas para no cargar Phoenix`
+        : `Phoenix ocupado${info && info.que ? ': ' + info.que : ' con otra consulta'} · reintento en ${s} s`;
+// Texto corto para el botón
+const botonColaPhx = (s, motivo, info = phxInfoCola) => motivo === 'red' ? 'Reintentando…'
+    : info && info.tipo === 'pausa' ? `Puedes buscar en ${s} s` : `Phoenix ocupado · ${s} s`;
+
+// Después de una búsqueda: el botón muestra cuánto falta para la próxima (sigue habilitado: si se toca antes, el servidor espera)
+let phxTimerPausa = null;
+function cuentaPausaPhx(segundos) {
+    clearInterval(phxTimerPausa);
+    const boton = elPhx('btn-phx-buscar');
+    if (!boton || !(segundos > 0)) return;
+    const original = boton.dataset.textoOriginal || boton.innerHTML;
+    boton.dataset.textoOriginal = original;
+    const fin = Date.now() + segundos * 1000;
+    const pintar = () => {
+        const q = Math.ceil((fin - Date.now()) / 1000);
+        if (q <= 0 || phxOcupado) { clearInterval(phxTimerPausa); if (!phxOcupado) boton.innerHTML = original; delete boton.dataset.textoOriginal; return; }
+        boton.innerHTML = `<span class="opacity-80">Puedes buscar en ${q} s</span>`;
+    };
+    pintar();
+    phxTimerPausa = setInterval(pintar, 500);
+}
 
 // Nueva inspección › paso 1: N° de OT → la orden se llena sola
 async function traerOrdenPhoenix() {
     const caja = elPhx('phx-ot-nueva'), boton = elPhx('btn-phx-traer');
     const orden = (caja.value || elPhx('nro_orden').value || '').replace(/\D/g, '');
     if (!/^\d{5,10}$/.test(orden)) { mostrarToast('Escribe el N° de OT'); caja.focus(); return; }
-    if (!navigator.onLine) { mostrarToast('Sin conexión: Phoenix necesita internet'); return; }
+    if (!navigator.onLine) {
+        // Sin señal: si la OT ya se trajo hoy, sale de la memoria del día
+        const g = await MemDia.get('ot:' + orden);
+        if (g && g.val) { cargarDatosPhoenix(g.val.d, g.val.texto); caja.value = ''; mostrarToast(`Sin señal: datos de Phoenix de las ${horaMemDia(g.ts)} (revisa el estado)`); return; }
+        mostrarToast('Sin conexión: Phoenix necesita internet'); return;
+    }
     boton.disabled = true;
     const antes = boton.innerHTML;
     boton.innerHTML = girando('Buscando…');
     const corte = { cancelado: false };
     mostrarCarga('Buscando en Phoenix…', 'OT ' + orden, { alCancelar: () => { corte.cancelado = true; } });
     try {
-        const r = await llamarPhoenixEnCola('phoenixOrden', { orden }, (segundos, intento, motivo) => {
-            boton.innerHTML = girando(motivo === 'red' ? 'Reintentando…' : 'En cola…');
-            actualizarCarga(motivo === 'red' ? 'Reintentando…' : 'En cola en Phoenix…', textoColaPhx(segundos, intento, motivo));
+        const r = await llamarPhoenixEnCola('phoenixOrden', { orden }, (segundos, intento, motivo, info) => {
+            boton.innerHTML = girando(botonColaPhx(segundos, motivo, info));
+            actualizarCarga(motivo === 'red' ? 'Reintentando…' : 'Phoenix ocupado…', textoColaPhx(segundos, intento, motivo, info));
         }, corte);
         ocultarCarga(true);
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
@@ -12432,6 +12658,7 @@ async function traerOrdenPhoenix() {
         const o = todas.find(x => String(x.d.orden) === orden) || todas[0];
         if (!o) { mostrarToast(`Phoenix no tiene la OT ${orden}`); return; }
         cargarDatosPhoenix(o.d, o.texto);
+        MemDia.set('ot:' + orden, 'ot', { d: o.d, texto: o.texto });
         caja.value = '';
     } catch (e) {
         ocultarCarga(true);
@@ -12464,11 +12691,13 @@ function gpsDeOrdenFx(orden) {
 
 function cerrarFotosPhoenix() { elFx('phx-fotos-modal').classList.add('hidden'); phxFotosVer++; }
 
-async function abrirFotosPhoenix(ordenDada) {
+async function abrirFotosPhoenix(ordenDada, fresco) {
     const orden = String(ordenDada || '').replace(/\D/g, '').replace(/^0+/, '');
     if (!/^\d{5,10}$/.test(orden)) { mostrarToast('Esta orden no tiene N° de OT'); return; }
     if (typeof puedePhoenixRuta === 'function' && !puedePhoenixRuta()) { mostrarToast('No tienes acceso a Phoenix'); return; }
-    if (!navigator.onLine) { mostrarToast('Sin conexión: las fotos vienen de Phoenix'); return; }
+    // Memoria del día: si ya se abrió hoy, sale al instante (también sin señal). ↻ Actualizar la vuelve a pedir
+    const delDia = fresco ? null : await MemDia.get('fotos:' + orden);
+    if (!navigator.onLine && !delDia) { mostrarToast('Sin conexión: las fotos vienen de Phoenix'); return; }
     const ver = ++phxFotosVer;
     elFx('phx-fotos-titulo').textContent = `Fotos de la OT ${orden}`;
     elFx('phx-fotos-sub').textContent = 'Tareas finalizadas en Phoenix · solo para consultar';
@@ -12477,19 +12706,22 @@ async function abrirFotosPhoenix(ordenDada) {
     elFx('phx-fotos-modal').classList.remove('hidden');
     lucide.createIcons();
     let r;
-    try {
+    if (delDia) r = Object.assign({}, delDia.val, { delDia: delDia.ts });
+    else try {
         r = await llamarPhoenixEnCola('phoenixFotosOrden', { orden }, (s, intento, motivo) => {
             if (ver === phxFotosVer) caja.innerHTML = `<p class="text-sm text-slate-600 py-6 text-center">${girando(textoColaPhx(s, intento, motivo))}</p>`;
         });
     } catch (e) { r = { ok: false, error: e.message }; }
     if (ver !== phxFotosVer) return;
+    if (r && r.ok && !r.delDia && !r.omitidas) MemDia.set('fotos:' + orden, 'fotos', r);
     if (!r || !r.ok) {
         caja.innerHTML = `<div class="py-6 text-center space-y-3"><p class="text-sm text-red-700">No se pudieron traer las fotos: ${esc(textoErrorPhx((r && r.error) || 'sin respuesta'))}</p>
             <button type="button" onclick="abrirFotosPhoenix('${orden}')" class="h-11 px-4 rounded-xl border border-slate-300 text-sm font-bold text-slate-700">Reintentar</button></div>`;
         return;
     }
     if (!r.fotos) { caja.innerHTML = '<p class="text-sm text-slate-600 py-6 text-center">Phoenix no tiene fotos en las tareas finalizadas de esta orden.</p>'; return; }
-    elFx('phx-fotos-sub').textContent = `${r.tareas.length} ${r.tareas.length === 1 ? 'tarea' : 'tareas'} finalizada${r.tareas.length === 1 ? '' : 's'} · ${r.fotos} foto${r.fotos === 1 ? '' : 's'} · solo para consultar`;
+    elFx('phx-fotos-sub').innerHTML = esc(`${r.tareas.length} ${r.tareas.length === 1 ? 'tarea' : 'tareas'} finalizada${r.tareas.length === 1 ? '' : 's'} · ${r.fotos} foto${r.fotos === 1 ? '' : 's'} · solo para consultar`)
+        + (r.delDia ? ` · <span class="text-emerald-700 font-semibold">guardadas hoy ${horaMemDia(r.delDia)}</span> <button type="button" onclick="abrirFotosPhoenix('${orden}', true)" class="underline font-bold text-blue-700">↻ Actualizar</button>` : '');
     if (r.omitidas) mostrarToast(`Phoenix no entregó ${r.omitidas} tarea(s); toca Reintentar más tarde para verlas`);
     const dir = gpsDeOrdenFx(orden);
     const fotos = [];
@@ -12528,10 +12760,17 @@ async function abrirFotosPhoenix(ordenDada) {
 
 // Trae la foto (una sola vez aunque se pida desde varios lados) y la pinta en su casilla.
 // silencio: carga de fondo (la casilla conserva "Ver" hasta que llega); si no, muestra que está cargando.
+// Primero la memoria del día del celular; si no está, Phoenix (y se guarda para el resto del día).
 function traerFotoPhoenix(id) {
     if (phxFotoDatos[id]) return Promise.resolve(true);
-    if (!phxFotoCargando[id]) phxFotoCargando[id] = llamarApiSinBarra('phoenixFoto', { id })
-        .then(r => { if (r && r.ok && r.b64) phxFotoDatos[id] = `data:${r.tipo || 'image/jpeg'};base64,${r.b64}`; })
+    if (!phxFotoCargando[id]) phxFotoCargando[id] = MemDia.get('foto:' + id)
+        .then(g => {
+            if (g && g.val) { phxFotoDatos[id] = g.val; return; }
+            if (!navigator.onLine) return;
+            return llamarApiSinBarra('phoenixFoto', { id }).then(r => {
+                if (r && r.ok && r.b64) { phxFotoDatos[id] = `data:${r.tipo || 'image/jpeg'};base64,${r.b64}`; MemDia.set('foto:' + id, 'foto', phxFotoDatos[id]); }
+            });
+        })
         .catch(() => {})
         .then(() => { delete phxFotoCargando[id]; return !!phxFotoDatos[id]; });
     return phxFotoCargando[id];
@@ -12952,11 +13191,25 @@ function abrirTriajeCto(codigos, orden = '', pedido = '') {
 async function consultarCtosTriaje(codigos, que, destino, fresco = false) {
     const caja = elT(destino);
     if (!caja) return;
-    if (!navigator.onLine) { caja.innerHTML = `<p class="text-sm text-amber-700 px-1">Sin conexión: el triaje se consulta en vivo.</p>`; return; }
+    // El histórico (cortes diarios) no cambia durante el día: se guarda en la memoria del día; el estado en vivo no
+    const claveHist = 'trjhist:' + String(codigos).toUpperCase().replace(/\s+/g, '');
+    const hist = !fresco && que !== 'panel' ? await MemDia.get(claveHist) : null;
+    if (!navigator.onLine) {
+        if (hist && hist.val) { caja.innerHTML = `<p class="text-[12px] text-amber-700 px-1">Sin conexión: el estado en vivo no se puede consultar. Histórico guardado hoy ${horaMemDia(hist.ts)}.</p>` + htmlCtosTriaje({ ok: true, codigos, historico: hist.val }, destino); lucide.createIcons(); return; }
+        caja.innerHTML = `<p class="text-sm text-amber-700 px-1">Sin conexión: el triaje se consulta en vivo.</p>`; return;
+    }
     const ver = ++trjCtoVer;
-    caja.innerHTML = `<p class="text-sm text-slate-600 py-8 text-center">${girando(que === 'historico' ? 'Trayendo los últimos 5 cortes…' : 'Triando la caja en el portal…')}</p>`;
+    caja.innerHTML = `<p class="text-sm text-slate-600 py-8 text-center">${girando(que === 'historico' && !hist ? 'Trayendo los últimos 5 cortes…' : 'Triando la caja en el portal…')}</p>`;
     let r;
-    try { r = await llamarApiSinBarra('triajeCajaPanel', { codigos, que, fresco }); } catch (e) { r = { ok: false, error: e.message }; }
+    if (hist && hist.val && que === 'historico') r = { ok: true, codigos, que, historico: hist.val, consultado: 'hoy ' + horaMemDia(hist.ts) + ' (memoria del día)' };
+    else {
+        const pide = hist && hist.val ? 'panel' : que;
+        try { r = await llamarApiSinBarra('triajeCajaPanel', { codigos, que: pide, fresco }); } catch (e) { r = { ok: false, error: e.message }; }
+        if (r && r.ok) {
+            if (hist && hist.val) r.historico = hist.val;
+            else if (r.historico) MemDia.set(claveHist, 'trjhist', r.historico);
+        }
+    }
     if (ver !== trjCtoVer || !document.body.contains(caja)) return;
     if (!r || !r.ok) {
         caja.innerHTML = `<div class="py-6 text-center space-y-3"><p class="text-sm text-red-700">No se pudo consultar: ${esc((r && r.error) || 'sin respuesta')}</p>
@@ -15539,6 +15792,7 @@ function aligerarCola() {
 async function iniciarAppInterno() {
     try {
         await DB.open();
+        iniciarMemoriaDia();          // borra lo guardado en días anteriores (no hace esperar)
         supervisiones = (await DB.get('supervisiones')) || [];
         tecnicos = (await DB.get('tecnicos')) || [];
         observaciones = (await DB.get('observaciones')) || [];
