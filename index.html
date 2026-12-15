@@ -685,7 +685,7 @@
                             <div>
                                 <label for="cuadrilla_celular" class="block text-[13px] font-semibold text-slate-700 mb-1">📱 Celular de la cuadrilla <span class="font-normal text-slate-400">(opcional)</span></label>
                                 <div class="flex gap-2">
-                                    <input type="tel" id="cuadrilla_celular" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="Ej: 987 654 321" oninput="this.value = this.value.replace(/[^0-9 ]/g, ''); pintarCelularCuadrilla()" onchange="celularCuadrillaCambio()" class="flex-1 min-w-0 bg-white border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
+                                    <input type="tel" id="cuadrilla_celular" inputmode="numeric" maxlength="11" autocomplete="off" placeholder="Ej: 987 654 321" oninput="if (/[^0-9 ]/.test(this.value)) this.value = this.value.replace(/[^0-9 ]/g, ''); pintarCelularCuadrilla()" onchange="celularCuadrillaCambio()" class="flex-1 min-w-0 bg-white border border-slate-300 rounded-lg p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500">
                                     <a id="cuadrilla_celular_llamar" href="#" class="hidden shrink-0 min-h-[44px] px-3 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-sm font-semibold flex items-center gap-1.5" aria-label="Llamar a la cuadrilla"><i data-lucide="phone" class="w-4 h-4"></i><span class="hidden sm:inline">Llamar</span></a>
                                     <a id="cuadrilla_celular_wa" href="#" target="_blank" rel="noopener" class="hidden shrink-0 min-h-[44px] px-3 rounded-lg border border-green-300 bg-green-50 text-green-800 text-sm font-semibold flex items-center gap-1.5" aria-label="WhatsApp a la cuadrilla"><i data-lucide="message-circle" class="w-4 h-4"></i><span class="hidden sm:inline">WhatsApp</span></a>
                                 </div>
@@ -807,7 +807,7 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <div>
                                         <label for="veh_placa" class="block text-[13px] font-semibold text-slate-700 mb-1">Placa</label>
-                                        <input type="text" id="veh_placa" oninput="this.value = this.value.toUpperCase()" onchange="buscarVehiculoForm()" placeholder="Ej: ABC-123" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs uppercase outline-none focus:ring-2 focus:ring-blue-500">
+                                        <input type="text" id="veh_placa" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" onchange="this.value = this.value.toUpperCase().trim(); buscarVehiculoForm()" placeholder="Ej: ABC-123" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs uppercase outline-none focus:ring-2 focus:ring-blue-500">
                                         <div class="doc-foto mt-1.5" data-doc="veh_placa" data-etiqueta="Placa / unidad móvil"></div>
                                     </div>
                                     <!-- "Estado unidad móvil" ya no se pregunta: sale de la modalidad (vehículo / motowin). Se deja oculto para los datos. -->
@@ -4036,7 +4036,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-15 11:41';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-15 13:00';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -10018,7 +10018,8 @@ function cargarCuadrillaCompleta(c) {
 
 // Datos de una cuadrilla registrada: no se vuelven a llenar en cada supervisión.
 // Los campos que ya tienen valor quedan bloqueados; se cambian desde su ficha (Flota › Cuadrillas › Editar datos).
-const CAMPOS_CUADRILLA = ['contrata', 'movil', 'tipo_cuadrilla', 'tec1_nombre', 'tec1_dni', 'tec2_nombre', 'tec2_dni', 'veh_placa'];
+// La placa no se bloquea: la unidad puede cambiar de un día a otro y se corrige en la misma supervisión
+const CAMPOS_CUADRILLA = ['contrata', 'movil', 'tipo_cuadrilla', 'tec1_nombre', 'tec1_dni', 'tec2_nombre', 'tec2_dni'];
 let cuadrillaBloqueada = '';
 function bloquearDatosCuadrilla(clave) {
     cuadrillaBloqueada = clave || '';
