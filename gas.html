@@ -4026,7 +4026,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-15 13:00';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-15 13:28';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -6406,7 +6406,8 @@ async function ocrFotocheck(n, file) {
     const reg = (typeof tecnicos !== 'undefined' ? tecnicos : []).find(t => t.dni === r.dni);
     if (escrito && escrito !== r.dni) {
         notaFotocheck(n, `⚠️ El fotocheck dice <b>DNI ${esc(r.dni)}</b>${reg ? ` (${esc(reg.nombre)})` : r.nombre ? ` (${esc(r.nombre)})` : ''}, distinto al escrito (${esc(escrito)}). `
-            + `<button type="button" class="underline font-semibold" onclick="usarDatosFotocheck(${n}, '${escJs(r.dni)}', '${escJs(reg ? '' : r.nombre)}')">Usar el del fotocheck</button>`, 'aviso');
+            + (n === 1 ? '<span class="block opacity-80">A SGS va el DNI que SGS ya tiene del técnico líder; este solo se usa si SGS no lo tiene.</span>' : '')
+            + `<button type="button" class="underline font-semibold" onclick="usarDatosFotocheck(${n}, '${escJs(r.dni)}', '${escJs(reg ? reg.nombre : '')}')">Usar el del fotocheck</button>`, 'aviso');
         return;
     }
     usarDatosFotocheck(n, r.dni, n === 2 && !reg ? r.nombre : '', !!escrito, false);
@@ -6425,7 +6426,7 @@ function usarDatosFotocheck(n, dni, nombre, yaEstaba = false, desdeBoton = true)
     if (yaEstaba) return;
     const dniEl = document.getElementById(`tec${n}_dni`), nomEl = document.getElementById(`tec${n}_nombre`);
     dniEl.value = dni;
-    if (desdeBoton) nomEl.value = nombre || '';            // si está registrado, el nombre lo pone el catálogo
+    if (desdeBoton && nombre) nomEl.value = nombre;        // DNI registrado: su nombre; si no, se queda el nombre escrito
     else if (nombre && !nomEl.value.trim()) nomEl.value = nombre;
     [dniEl, nomEl].forEach(el => el.classList.add('ring-2', 'ring-emerald-400'));
     buscarTecnicoForm(n, 'dni');
@@ -10020,7 +10021,18 @@ function bloquearDatosCuadrilla(clave) {
         if (el.tagName === 'SELECT') el.disabled = bloquear; else el.readOnly = bloquear;
         el.classList.toggle('bg-slate-100', bloquear);
         el.classList.toggle('text-slate-500', bloquear);
-        el.title = bloquear ? 'Dato de la cuadrilla registrada: se cambia en su ficha' : '';
+        el.title = bloquear ? 'Dato de la cuadrilla registrada: tócalo para corregirlo en esta supervisión' : '';
+        // Al tocar un dato bloqueado se desbloquea para corregirlo aquí (p. ej. el DNI real del fotocheck)
+        if (el.tagName !== 'SELECT' && !el.dataset.desbloqueo) {
+            el.dataset.desbloqueo = '1';
+            el.addEventListener('focus', () => {
+                if (!el.readOnly) return;
+                el.readOnly = false;
+                el.classList.remove('bg-slate-100', 'text-slate-500');
+                el.title = '';
+                mostrarToast('Puedes corregirlo: cambia solo en esta supervisión (la ficha de la cuadrilla no se toca)');
+            });
+        }
     });
     const nota = document.getElementById('cuadrilla-bloqueo');
     if (nota) {
