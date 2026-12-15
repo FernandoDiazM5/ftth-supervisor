@@ -4026,7 +4026,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-15 09:19';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-15 11:41';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -8013,7 +8013,11 @@ async function procesarVivoSgs() {
                 Object.assign(v, { estado: r.estado || (r.ok ? 'en_proceso' : 'error'), sgs_id: r.sgs_id || v.sgs_id || '', codigo: r.codigo || v.codigo || '',
                     desde: r.desde || v.desde || '', error: r.ok ? '' : (r.error || ''), abierta: r.abierta || null, reintentar: !!r.reintentar,
                     aviso: [r.aviso, ...(r.avisos || [])].filter(Boolean).join(' · '), faltan: r.faltan || [] });
-                if (r.ok) { v.ultimo = Date.now(); v.proximo = 0; if (r.estado === 'en_proceso') mostrarToast(`SGS: supervisión creada ${v.codigo}`); }
+                if (r.ok && r.datos_ok === false) {
+                    // SGS creó la supervisión pero no guardó los datos: queda "incompleta" y se reintenta el avance en 1 min
+                    Object.assign(v, { incompleta: true, aviso: r.error || 'SGS no guardó los datos', avance: v.fuente, firmaAvance: v.firma, ultimo: 0, proximo: Date.now() + 60000 });
+                    mostrarToast(`SGS: ${v.codigo} creada pero sin datos · se reintenta`);
+                } else if (r.ok) { v.incompleta = false; v.ultimo = Date.now(); v.proximo = 0; if (r.estado === 'en_proceso') mostrarToast(`SGS: supervisión creada ${v.codigo}`); }
                 else v.proximo = r.reintentar ? Date.now() + 60000 : 0;
             } else if (v.cierre) {
                 let r;
@@ -8034,9 +8038,9 @@ async function procesarVivoSgs() {
                 let r;
                 try { r = await llamarApiSinBarra('sgsAvance', { borrador_id: bid, fuente: v.avance }); }
                 catch (e) { break; }
-                if (r.ok) { v.firma = v.firmaAvance || v.firma; v.avance = null; v.ultimo = Date.now(); v.faltan = r.faltan || v.faltan; if (r.estado !== 'en_proceso') v.estado = r.estado; }
+                if (r.ok) { if (v.incompleta) mostrarToast(`SGS: datos guardados en ${v.codigo}`); v.incompleta = false; v.aviso = ''; v.firma = v.firmaAvance || v.firma; v.avance = null; v.ultimo = Date.now(); v.faltan = r.faltan || v.faltan; if (r.estado !== 'en_proceso') v.estado = r.estado; }
                 else if (r.estado === 'otra_ot') { v.aviso = r.error; v.avance = null; }
-                else v.proximo = r.reintentar ? Date.now() + 60000 : 0;
+                else { v.proximo = r.reintentar ? Date.now() + 60000 : 0; if (r.error) v.aviso = r.error; }
                 if (!r.ok && !r.reintentar) v.avance = null;
             }
         }
@@ -8067,7 +8071,7 @@ function pintarVivoSgs() {
     const tarde = v.origen !== 'continuar' && hora && pedida && aMin(hora) !== null && aMin(hora) - aMin(pedida) > 2 ? pedida : '';
     const linea = {
         iniciando: ['bg-blue-50 text-blue-800 border-blue-200', girando('SGS: creando la supervisión…')],
-        en_proceso: ['bg-emerald-50 text-emerald-800 border-emerald-200', `SGS ✓ <b>${esc(v.codigo || 'en proceso')}</b>${hora ? ' · desde ' + esc(hora) : ''}${tarde ? ` <span class="text-amber-800">(presionaste Supervisar a las ${esc(tarde)})</span>` : ''}`],
+        en_proceso: [v.incompleta ? 'bg-amber-50 text-amber-900 border-amber-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200', `${v.incompleta ? 'SGS ⚠' : 'SGS ✓'} <b>${esc(v.codigo || 'en proceso')}</b>${hora ? ' · desde ' + esc(hora) : ''}${tarde ? ` <span class="text-amber-800">(presionaste Supervisar a las ${esc(tarde)})</span>` : ''}`],
         vinculada: ['bg-slate-50 text-slate-700 border-slate-200', `SGS: la OT ya está en SGS${v.codigo ? ' (' + esc(v.codigo) + ')' : ''}: no se crea otra`],
         finalizada: ['bg-emerald-50 text-emerald-800 border-emerald-200', `SGS ✓ ${esc(v.codigo || '')} finalizada`],
         sin_turno: ['bg-amber-50 text-amber-900 border-amber-200', 'SGS: inicia tu turno en SGS · se crea sola apenas esté activo'],
