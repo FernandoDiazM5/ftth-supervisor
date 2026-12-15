@@ -2009,6 +2009,7 @@ function dniTexto(v) {
 // DNI escrito o pegado con 7 dígitos: Excel/Phoenix le quitó el 0 inicial (9779655 -> 09779655)
 function completarDni(v) {
     const s = String(v ?? '').replace(/\s+/g, '');
+    if (/^00\d{7}$/.test(s)) return s.slice(1);      // carnet de extranjería (9 dígitos, empieza con 00): SGS solo acepta 8
     return /^\d{7}$/.test(s) ? '0' + s : s;
 }
 
@@ -3177,7 +3178,7 @@ let seccionesAbiertas = {};
 function renderMenu() {
     const nav = document.getElementById('menu-items');
     if (!nav) return;
-    const contadores = { pend: observaciones.filter(o => o.estado !== 'Subsanado').length, sgs: typeof sgsAbiertasN !== 'undefined' ? sgsAbiertasN : 0 };
+    const contadores = { pend: new Set(observaciones.filter(o => o.estado !== 'Subsanado').map(o => `${o.supervision_id}|${o.item}|${o.dni || o.tecnico}`)).size, sgs: typeof sgsAbiertasN !== 'undefined' ? sgsAbiertasN : 0 };
     nav.innerHTML = SECCIONES.map(sec => {
         const items = Object.entries(PANTALLAS).filter(([k, p]) => p.seccion === sec && pantallaPermitida(k));
         if (!items.length) return '';
@@ -4036,7 +4037,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-15 13:28';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-15 14:08';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -5071,7 +5072,7 @@ async function guardarDocFoto(clave, file) {
     try {
         const r = await conCarga('Procesando foto…', () => procesarFotoSello(file, etiqueta), etiqueta);
         docsFotos[clave] = { etiqueta, data: r.data, tal_cual: r.tal_cual, fid: recordarOrigen(file, etiqueta) };
-        if (r.tal_cual) mostrarToast('La foto ya trae su sello WIN: se sube tal cual');
+        if (r.tal_cual) mostrarToast('La foto ya trae su sello: se sube tal cual');
     } catch (e) { mostrarToast('No se pudo usar la foto: ' + (e.message || '')); return; }
     docPendiente = '';
     try { sessionStorage.removeItem('docPendiente'); } catch (e) {}
@@ -5716,18 +5717,49 @@ function tomarFotosEvidencia() {
     }, { multiple: true, respaldo: 'foto-camara', titulo: 'Fotos de evidencia' });
 }
 
-// Fotos que ya traen el sello de la app de cámara (logo naranja de WIN arriba a la derecha) se suben tal cual.
-// Se revisa el color de esa esquina: en esas fotos el naranja ocupa ~85 %; en fotos normales, casi nada.
+// Fotos que ya traen el sello de la app de cámara (logo de WIN arriba a la derecha) se suben tal cual.
+// Hay dos formas del logo: bloque naranja sólido (el naranja ocupa ~85 % de la esquina) y letras naranjas
+// sobre placa gris oscura (~25 % naranja y ~50 % gris oscuro). En fotos normales esa mezcla no aparece.
 function tieneSelloWin(src, w, h) {
     try {
         const k = document.createElement('canvas');
-        k.width = 60; k.height = 40;
+        k.width = 80; k.height = 40;
         const x = k.getContext('2d', { willReadFrequently: true });
-        x.drawImage(src, Math.round(w * 0.78), 0, Math.round(w * 0.22), Math.round(h * 0.17), 0, 0, 60, 40);
-        const d = x.getImageData(0, 0, 60, 40).data;
-        let n = 0;
-        for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] > 70 && d[i + 1] < 150 && d[i + 2] < 80) n++;
-        return n / 2400 > 0.5;
+        x.drawImage(src, Math.round(w * 0.78), 0, Math.round(w * 0.22), Math.round(h * 0.17), 0, 0, 80, 40);
+        const d = x.getImageData(0, 0, 80, 40).data;
+        let nar = 0, osc = 0;
+        for (let i = 0; i < d.length; i += 4) {
+            const r = d[i], g = d[i + 1], b = d[i + 2];
+            if (r > 190 && g > 70 && g < 165 && b < 120 && r - b > 100) nar++;
+            else if (r < 110 && g < 110 && b < 110 && Math.max(r, g, b) - Math.min(r, g, b) < 25) osc++;
+        }
+        const O = nar / 3200, D = osc / 3200;
+        return O > 0.5 || (O > 0.15 && D > 0.3);
+    } catch (e) { return false; }
+}
+
+// Fotos de una app de cámara GPS que no trae logo pero sí el texto de ubicación abajo a la derecha
+// (fecha con hora y segundos, coordenadas, dirección): se lee esa esquina con el lector del celular.
+// Solo se aceptan letras blancas (las del sello); si el lector no está disponible, se sella como siempre.
+async function tieneSelloUbicacion(src, w, h) {
+    try {
+        const x0 = Math.round(w * 0.45), y0 = Math.round(h * 0.75), cw = w - x0, ch = h - y0;
+        const k = 900 / cw;
+        const c = document.createElement('canvas');
+        c.width = 900; c.height = Math.round(ch * k);
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(src, x0, y0, cw, ch, 0, 0, c.width, c.height);
+        const im = ctx.getImageData(0, 0, c.width, c.height), d = im.data;
+        for (let i = 0; i < d.length; i += 4) {
+            const v = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] > 200 ? 0 : 255;   // letras blancas → negro sobre blanco
+            d[i] = d[i + 1] = d[i + 2] = v;
+        }
+        ctx.putImageData(im, 0, 0);
+        const leer = (async () => { const wk = await ocrWorker(); return (await wk.recognize(c)).data.text || ''; })();
+        const texto = await Promise.race([leer, new Promise(ok => setTimeout(() => ok(''), 8000))]);
+        const conSegundos = /\b\d{1,2}:\d{2}:\d{2}\b/.test(texto);
+        const coords = (texto.match(/\d{1,3}[.,]\d{5,}/g) || []).length;
+        return conSegundos || coords >= 2;
     } catch (e) { return false; }
 }
 
@@ -5743,7 +5775,9 @@ function recordarOrigen(file, titulo) {
 // modo: 'auto' (decide por el logo WIN), 'sellar' (siempre sello) o 'tal_cual' (sin agregar nada)
 async function procesarFotoSello(file, titulo = '', modo = 'auto') {
     const img = await cargarImagenArchivo(file);
-    const talCual = modo === 'tal_cual' || (modo === 'auto' && tieneSelloWin(img, img.width, img.height));
+    // Las tomadas con la cámara de la app nunca traen otro sello; las de la galería se revisan (logo WIN o texto de ubicación)
+    const revisar = modo === 'auto' && !file.tomadaConApp;
+    const talCual = modo === 'tal_cual' || (revisar && (tieneSelloWin(img, img.width, img.height) || await tieneSelloUbicacion(img, img.width, img.height)));
     const canvas = document.createElement('canvas');
     // Tal cual: algo más grande para que su propio sello se siga leyendo
     const scale = Math.min(1, (talCual ? 1080 : 800) / img.width);
@@ -5766,7 +5800,7 @@ async function comprimirYSellar(file, titulo = '') {
 // Foto de evidencia lista para la lista, con su original guardado para cambiar el sello
 async function fotoEvidencia(file) {
     const r = await procesarFotoSello(file);
-    if (r.tal_cual) mostrarToast('La foto ya trae su sello WIN: se sube tal cual');
+    if (r.tal_cual) mostrarToast('La foto ya trae su sello: se sube tal cual');
     return { nombre: file.name, data: r.data, tal_cual: r.tal_cual, fid: recordarOrigen(file, '') };
 }
 
@@ -6360,18 +6394,21 @@ const NO_NOMBRE = /^(corporaci|visual|connections|partner|win|winners|el interne
 
 function datosFotocheck(texto) {
     const lineas = String(texto || '').split(/\n+/).map(l => l.trim()).filter(Boolean);
+    // Número de documento: DNI (8) o carnet de extranjería (9, empieza con 00 → se quita el primer 0 para SGS)
+    const aDoc = crudo => {
+        const n = String(crudo).replace(/\s/g, '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/\D/g, '');
+        if (/^00\d{7}/.test(n)) return n.slice(1, 9);
+        return n.length >= 8 ? n.slice(0, 8) : '';
+    };
     let dni = '', iDni = -1;
     for (let i = 0; i < lineas.length && !dni; i++) {
-        const m = /\bD\s*N\s*[I1l|]\b\W{0,3}([0-9OoIl|\s]{8,11})/i.exec(lineas[i]);
-        if (m) {
-            const num = m[1].replace(/\s/g, '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').slice(0, 8);
-            if (/^\d{8}$/.test(num)) { dni = num; iDni = i; }
-        }
+        const m = /(?:\bD\s*N\s*[I1l|]\b|\bC\.?\s*E\.?(?=\W)|CARNET|\bN\s*R\s*O\b|N[°º]\.?)\W{0,4}([0-9OoIl|\s]{8,13})/i.exec(lineas[i]);
+        if (m) { const d = aDoc(m[1]); if (/^\d{8}$/.test(d)) { dni = d; iDni = i; } }
     }
-    if (!dni) {                                  // sin la palabra DNI: un número suelto de 8 cifras
+    if (!dni) {                                  // sin etiqueta: un número suelto de 8 cifras, o de 9 que empieza con 00
         for (let i = 0; i < lineas.length && !dni; i++) {
-            const m = /(?:^|[^\d.:])(\d{8})(?![\d.:])/.exec(lineas[i]);
-            if (m) { dni = m[1]; iDni = i; }
+            const m = /(?:^|[^\d.:])(00\d{7}|\d{8})(?![\d.:])/.exec(lineas[i]);
+            if (m) { dni = aDoc(m[1]); iDni = i; }
         }
     }
     // Nombre: hasta 2 líneas de solo letras justo antes del DNI
@@ -6953,6 +6990,16 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
     doc(vehRev.includes('Vencida'), 'Revisión técnica', 'Revisión técnica vencida / no presenta', 'Técnico 1');
     nuevoRegistro.obs_libres.forEach(o => fallasDetalle.push({ rubro: 'Otras observaciones', item: o.tema, falla: o.texto, aplica: o.aplica }));
 
+    // Un mismo ítem con varios detalles (p. ej. calzado roto y desgastado) es UNA observación: los detalles se juntan
+    const unidas = [];
+    fallasDetalle.forEach(f => {
+        const igual = f.rubro !== 'Otras observaciones' && unidas.find(u => u.rubro === f.rubro && u.item === f.item && u.aplica === f.aplica);
+        if (igual) { igual.detalles.push(f.falla); igual.falla = igual.detalles.join(' · '); }
+        else unidas.push(Object.assign({}, f, { detalles: [f.falla] }));
+    });
+    fallasDetalle.length = 0;
+    unidas.forEach(f => fallasDetalle.push(f));
+
     // Registrar técnicos (se crean la primera vez) y sus observaciones
     const nuevos = [];
     [nuevoRegistro.tec1, nuevoRegistro.tec2].forEach(tec => {
@@ -6987,7 +7034,7 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
                 falla: f.falla,
                 responsabilidad: f.aplica,
                 dictamen: nuevoRegistro.dictamen,
-                qwin: nuevoRegistro.penalidades_qwin.some(pq => (pq.origen || '').includes(`${f.item}: ${f.falla}`)),
+                qwin: nuevoRegistro.penalidades_qwin.some(pq => (f.detalles || [f.falla]).some(d => (pq.origen || '').includes(`${f.item}: ${d}`))),
                 tipo: 'Observación',
                 estado: 'Pendiente',
                 fecha_subsanado: ''
@@ -10957,6 +11004,18 @@ function renderPendientes() {
         (grupos[k] = grupos[k] || { clave, nombre: nombre || k, contrata, items: [] }).items.push({ o, s, dias: diasDesdeFecha(o.fecha) });
     });
     const lista = Object.values(grupos);
+    // Las guardadas antes con un detalle por fila (mismo ítem, misma supervisión y técnico) se muestran como una sola
+    lista.forEach(g => {
+        const uno = {};
+        g.items = g.items.filter(x => {
+            const k = `${x.o.supervision_id}|${x.o.item}|${x.o.dni || x.o.tecnico}`;
+            const prev = uno[k];
+            if (!prev) { uno[k] = x; x.ids = [x.o.id]; x.fallas = [x.o.falla]; return true; }
+            prev.ids.push(x.o.id);
+            if (!prev.fallas.includes(x.o.falla)) prev.fallas.push(x.o.falla);
+            return false;
+        });
+    });
     lista.forEach(g => g.items.sort((a, b) => antiguas ? (b.dias || 0) - (a.dias || 0) : (a.dias || 0) - (b.dias || 0)));
     lista.sort((a, b) => antiguas ? Math.max(...b.items.map(x => x.dias || 0)) - Math.max(...a.items.map(x => x.dias || 0)) : b.items.length - a.items.length);
 
@@ -10979,24 +11038,26 @@ function renderPendientes() {
                 ${g.clave ? `<button type="button" onclick="abrirCuadrilla('${escJs(g.clave)}')" class="shrink-0 text-xs font-semibold text-blue-700 border border-blue-200 bg-white rounded-lg px-3 py-2">Ficha</button>` : ''}
             </div>
             <div class="divide-y divide-slate-100">
-                ${g.items.map(({ o, s, dias }) => `
+                ${g.items.map(({ o, s, dias, ids, fallas }) => `
                 <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2">
                     <div class="min-w-0 flex-1">
-                        <p class="text-sm text-slate-800"><b>${esc(o.item)}</b>: ${esc(o.falla)}</p>
+                        <p class="text-sm text-slate-800"><b>${esc(o.item)}</b>: ${esc((fallas || [o.falla]).join(' · '))}</p>
                         <p class="text-[11px] text-slate-500 mt-0.5">${esc(o.tecnico || '')} · OT ${esc(o.nro_orden || s.nro_orden || '-')} · ${esc(o.fecha || '')}${o.qwin || o.tipo === 'Penalizada' ? ' · <span class="text-red-600 font-semibold">⚖️ Penalizada</span>' : ''}</p>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
                         <span class="text-[11px] font-bold px-2 py-1 rounded-full ${colorDias(dias)}">${dias === null ? '—' : dias === 0 ? 'hoy' : dias + ' d'}</span>
                         ${s.id ? `<button type="button" onclick="abrirDetalle('${escJs(s.id)}')" class="text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg px-3 py-2">Detalle</button>` : ''}
-                        <button type="button" onclick="subsanarDesdeLista('${escJs(o.id)}')" class="text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg px-3 py-2">✓ Subsanado</button>
+                        <button type="button" onclick="subsanarDesdeLista('${escJs((ids || [o.id]).join(','))}')" class="text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg px-3 py-2">✓ Subsanado</button>
                     </div>
                 </div>`).join('')}
             </div>
         </div>`).join('');
 }
 
-function subsanarDesdeLista(id) {
-    if (!cambiarEstadoObservacion(id)) return;
+function subsanarDesdeLista(idsTxt) {
+    // Puede traer varias filas del mismo ítem (detalles distintos): se subsanan juntas
+    const hechos = String(idsTxt).split(',').filter(Boolean).map(id => cambiarEstadoObservacion(id));
+    if (!hechos.some(Boolean)) return;
     renderPendientes();
     mostrarToast('Observación marcada como subsanada');
 }
