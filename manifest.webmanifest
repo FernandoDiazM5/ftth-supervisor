@@ -6,8 +6,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ff4501",
-  "theme_color": "#0f172a",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "lang": "es-PE",
   "description": "Supervisión de campo FTTH: órdenes, cuadrillas, fotos con sello y reportes.",
   "icons": [
