@@ -4083,7 +4083,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-16 15:32';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-16 16:42';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -6453,7 +6453,16 @@ function leerFechaDeFotoA(idFecha, idSelect) {
 
 // ---------- Fotocheck: DNI y nombre ----------
 // Formato del fotocheck: logo, foto, nombre en 1–2 líneas (franja naranja), "DNI 12345678", PARTNER win.
-const NO_NOMBRE = /^(corporaci|visual|connections|partner|win|winners|el internet|internet|t[eé]cnico|supervisor|sup\.?)$/i;
+const NO_NOMBRE = /^(corporaci|sac|eirl|srl|vantel|contratista|visual|connections|partner|win|winners|el internet|internet|t[eé]cnico|supervisor|sup\.?)$/i;
+
+// El OCR suele leer el borde de la franja o del plástico como letras sueltas ("A SERGIO … SOLIS MI"):
+// se quitan las letras sueltas (salvo "Y") y las sílabas de 1–2 letras en los extremos de la línea.
+function limpiarNombreOcr(l) {
+    let p = String(l || '').replace(/\./g, ' ').split(/\s+/).filter(Boolean).filter(w => w.length > 1 || /^y$/i.test(w));
+    while (p.length && p[0].length <= 2) p.shift();
+    while (p.length && p[p.length - 1].length <= 2) p.pop();
+    return p.join(' ');
+}
 
 function datosFotocheck(texto) {
     const lineas = String(texto || '').split(/\n+/).map(l => l.trim()).filter(Boolean);
@@ -6477,7 +6486,7 @@ function datosFotocheck(texto) {
     // Nombre: hasta 2 líneas de solo letras justo antes del DNI
     const partes = [];
     for (let i = iDni - 1; i >= 0 && partes.length < 2; i--) {
-        const l = lineas[i].replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ.\s]/g, ' ').replace(/\s+/g, ' ').trim();
+        const l = limpiarNombreOcr(lineas[i].replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ.\s]/g, ' '));
         const palabras = l.split(' ').filter(p => p.replace('.', '').length >= 1);
         const letras = l.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/g, '').length;
         if (letras < 4 || palabras.some(p => NO_NOMBRE.test(p)) || letras < lineas[i].replace(/\s/g, '').length * 0.7) {
