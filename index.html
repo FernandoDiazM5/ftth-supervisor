@@ -1092,6 +1092,13 @@
                                     </select>
                                     <p id="sgs-tipo-auto" class="mt-0.5 text-[10px] font-semibold text-orange-700/80"></p>
                                 </div>
+                                <div>
+                                    <label for="sgs_derivacion" class="block text-[13px] font-semibold text-slate-700 mb-1">Derivación en SGS</label>
+                                    <select id="sgs_derivacion" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold outline-none">
+                                        <option>Autogestión</option><option>Mesa de supervisión</option><option>Líder</option><option>Coordinador</option><option>Gerente</option>
+                                    </select>
+                                    <p class="mt-0.5 text-[10px] font-semibold text-orange-700/80">↳ campo SGS: Derivación de la orden</p>
+                                </div>
                                 <div id="sgs-brevete-caja">
                                     <label for="sgs_brevete" class="block text-[13px] font-semibold text-slate-700 mb-1">¿Quién tiene el brevete? *</label>
                                     <select id="sgs_brevete" class="w-full bg-white border border-slate-300 rounded-lg p-2 text-xs font-semibold outline-none">
@@ -4040,7 +4047,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-15 16:22';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-16 10:24';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -6040,16 +6047,13 @@ function partirTexto(ctx, texto, ancho, maxLineas = 2) {
     return lineas;
 }
 
-// Texto blanco con borde y sombra: se lee sobre cualquier fondo sin tapar la foto con una franja negra
+// Texto blanco, letra normal (no negrita) y sombra mínima, como el sello de la cámara GPS del supervisor
+const FUENTE_SELLO = 'Roboto, "Noto Sans", "Segoe UI", Arial, sans-serif';
 function textoConSombra(ctx, t, x, y, maxW, base) {
     ctx.save();
-    ctx.lineJoin = 'round';
-    ctx.shadowColor = 'rgba(0,0,0,0.85)';
-    ctx.shadowBlur = Math.max(2, Math.round(base * 0.35));
-    ctx.lineWidth = Math.max(2, Math.round(base * 0.2));
-    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
-    ctx.strokeText(t, x, y, maxW);
-    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'rgba(0,0,0,0.6)';
+    ctx.shadowBlur = Math.max(1, Math.round(base * 0.12));
+    ctx.shadowOffsetX = ctx.shadowOffsetY = Math.max(1, Math.round(base * 0.04));
     ctx.fillStyle = '#ffffff';
     ctx.fillText(t, x, y, maxW);
     ctx.restore();
@@ -6067,8 +6071,8 @@ function sellarFoto(ctx, w, h, titulo = '', info = {}) {
     dia = dia.charAt(0).toUpperCase() + dia.slice(1);
 
     const corto = Math.min(w, h);
-    const base = Math.max(12, Math.round(corto / 34));      // letra normal según el lado corto de la foto
-    const margen = Math.round(base * 0.8);
+    const base = Math.max(14, Math.round(corto / 26));      // todas las líneas del mismo tamaño, según el lado corto
+    const margen = Math.round(base * 0.45);
     const mapa = c.mapa && info.mapa ? info.mapa : null;
     const lado = mapa ? Math.round(corto * 0.34) : 0;
     const der = w - margen;
@@ -6081,9 +6085,9 @@ function sellarFoto(ctx, w, h, titulo = '', info = {}) {
     if (c.dia) partes.push(dia);
     if (c.fecha) partes.push(`${f.getDate()} ${MESES_SELLO[f.getMonth()]} ${f.getFullYear()}`);
     if (c.hora) partes.push(`${p2(f.getHours())}:${p2(f.getMinutes())}:${p2(f.getSeconds())}`);
-    const grande = Math.round(base * 1.45);
+    const grande = base;
 
-    ctx.font = `500 ${base}px Arial, sans-serif`;
+    ctx.font = `400 ${base}px ${FUENTE_SELLO}`;
     const lineas = [];
     if (c.coordenadas) {
         lineas.push(info.lat
@@ -6097,8 +6101,8 @@ function sellarFoto(ctx, w, h, titulo = '', info = {}) {
     if (cuad) lineas.push(...partirTexto(ctx, cuad, anchoTexto, 1));
     if (c.supervisor && v('supervisor_nombre')) lineas.push(`Sup. ${v('supervisor_nombre')}`);
 
-    const lh = Math.round(base * 1.3);
-    const altoFila = partes.length ? Math.round(grande * 1.2) : 0;
+    const lh = Math.round(base * 1.18);
+    const altoFila = partes.length ? lh : 0;
     const alto = (altoFila || lineas.length) ? altoFila + lh * lineas.length : 0;
 
     // Mapa abajo a la izquierda, con borde blanco fino y el crédito de OpenStreetMap
@@ -6123,11 +6127,11 @@ function sellarFoto(ctx, w, h, titulo = '', info = {}) {
     if (alto) {
         let y = h - margen - alto;
         if (partes.length) {
-            ctx.font = `500 ${grande}px Arial, sans-serif`;
+            ctx.font = `400 ${grande}px ${FUENTE_SELLO}`;
             textoConSombra(ctx, partes.join(' '), der, y, anchoTexto, base);
             y += altoFila;
         }
-        ctx.font = `500 ${base}px Arial, sans-serif`;
+        ctx.font = `400 ${base}px ${FUENTE_SELLO}`;
         lineas.forEach(l => { textoConSombra(ctx, l, der, y, anchoTexto, base); y += lh; });
     }
     ctx.textAlign = 'left';
@@ -7538,7 +7542,7 @@ const SGS_HINTS = {
     cuadrilla_sel: 'Técnico líder (cuadrilla)', contrata: 'Partner', tec1_dni: 'DNI del técnico líder',
     tec2_dni: 'Técnico de apoyo (si está en SGS)', veh_placa: 'Placa de la unidad', f_tipo_unidad: 'Tipo de unidad',
     f_estado_vehiculo: 'Estado de conservación', notas_adicionales: 'Observación del servicio', 'fotos-preview': 'Fotos de evidencia (hasta 3)',
-    f_tipo_servicio: 'Tipo de servicio (Regular / ZAV)', f_asignado: 'Derivación de la orden', f_tipo_sup: 'Tipo (GAR → Garantía, VTR → Reiterada)'
+    f_tipo_servicio: 'Tipo de servicio (Regular / ZAV)', f_tipo_sup: 'Tipo (GAR → Garantía, VTR → Reiterada)'
 };
 function pintarHintsSgs() {
     const ver = puedeSgs();
@@ -7639,7 +7643,7 @@ function leerSgsForm() {
     if (!elS('sgs-datos') || !puedeSgs()) return undefined;
     // Ubicación del supervisor (la última que tomó el celular en esta supervisión, de menos de 2 h)
     const pos = typeof ultimaPos !== 'undefined' && ultimaPos && Date.now() - ultimaPos.t < 2 * 3600000 ? `${ultimaPos.lat},${ultimaPos.lon}` : '';
-    return { enviar: !!elS('sgs_enviar').checked, tipo: elS('sgs_tipo').value || '', resultado: elS('sgs_resultado').value.trim(), brevete: elS('sgs_brevete').value, gps_sup: pos };
+    return { enviar: !!elS('sgs_enviar').checked, tipo: elS('sgs_tipo').value || '', resultado: elS('sgs_resultado').value.trim(), brevete: elS('sgs_brevete').value, derivacion: (elS('sgs_derivacion') || {}).value || 'Autogestión', gps_sup: pos };
 }
 
 // Al empezar otra supervisión: "Enviar" y el brevete se recuerdan; el resultado y el tipo manual no
@@ -7650,12 +7654,13 @@ function reiniciarSgsForm() {
     elS('sgs_enviar').checked = pref.enviar === true;   // la primera vez viene apagado
     elS('sgs_brevete').value = pref.brevete || 'Tecnico 1';
     elS('sgs_tipo').value = '';
+    if (elS('sgs_derivacion')) elS('sgs_derivacion').value = pref.derivacion || 'Autogestión';   // se recuerda la última elegida
     elS('sgs_resultado').value = '';
     elS('sgs-previa').innerHTML = '';
     pintarBloqueSgs();
 }
 function recordarSgsPrefs() {
-    try { localStorage.setItem('sgsPrefs', JSON.stringify({ enviar: elS('sgs_enviar').checked, brevete: elS('sgs_brevete').value })); } catch (e) { /* sin almacenamiento */ }
+    try { localStorage.setItem('sgsPrefs', JSON.stringify({ enviar: elS('sgs_enviar').checked, brevete: elS('sgs_brevete').value, derivacion: (elS('sgs_derivacion') || {}).value || 'Autogestión' })); } catch (e) { /* sin almacenamiento */ }
 }
 
 // Fuente para la vista previa (lo mismo que el servidor leerá de la hoja)
@@ -8511,6 +8516,7 @@ async function aplicarDetalleSgs(sgsId) {
     poner('f_estado_vehiculo', ESTADO_VEH_SGS[c.unidad_estado_conservacion] || '');
     poner('sgs_brevete', c.brevete_poseedor);
     poner('sgs_tipo', c.tipo_supervision);
+    poner('sgs_derivacion', c.derivacion_orden);
     if (c.sub_tipo_atencion) poner('sgs_resultado', c.sub_tipo_atencion, 'input');
     if (c.observacion_servicio && elS('notas_adicionales') && !elS('notas_adicionales').value.includes(c.observacion_servicio)) {
         const notas = elS('notas_adicionales');
