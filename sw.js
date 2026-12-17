@@ -1,5 +1,5 @@
 // Service worker: la app abre sin señal. Los datos van y vienen de Sheets por la red.
-const CACHE = 'ftth-29ad5d026a';
+const CACHE = 'ftth-b5888908c9';
 const BASICOS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASICOS)).then(() => self.skipWaiting())); });
 const TESELAS = 'ftth-teselas';   // mapa de las zonas recorridas (para usarlo sin señal); no se borra al actualizar
@@ -18,6 +18,7 @@ self.addEventListener('fetch', e => {
     }).catch(() => c.match(r.url).then(m => m || Response.error()))));
     return;
   }
+  if (u.pathname.indexOf('/apk/') !== -1) return;                     // APK y su versión: siempre de la red
   if (/script\.google(usercontent)?\.com|accounts\.google\.com|openstreetmap|nominatim/.test(u.hostname)) return;   // datos y direcciones: red
   if (r.mode === 'navigate') {                                       // la app: red primero (versión nueva), si no hay señal la guardada
     // Con señal débil la red puede tardar minutos sin fallar: si no llega en 4 s se abre la guardada

@@ -1778,6 +1778,11 @@ return {createIcons:createIcons,icons:I};})();</script>
                     </div>
                 </div>
             </div>
+            <!-- App instalada (APK): avisa y descarga la versión nueva (js/ui/apk.js) -->
+            <div id="cfg-apk" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
+                <p class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="smartphone" class="w-4 h-4 text-blue-600"></i> App Winner (APK)</p>
+                <div id="apk-box" class="space-y-2"><p class="text-xs text-slate-500">Revisando…</p></div>
+            </div>
             <div id="conexion-box" class="scroll-mt-20 bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-2">
                 <p class="text-sm font-bold text-slate-800 flex items-center gap-2"><i data-lucide="cloud" class="w-4 h-4 text-blue-600"></i> Conexión con Google Sheets</p>
                 <div id="cuenta-box" class="bg-slate-50 border border-slate-200 rounded-xl p-3"></div>
@@ -3216,7 +3221,7 @@ const PANTALLAS = {
     averias:      { vista: 'averias', titulo: 'Estudio de averías', seccion: 'Análisis', icono: 'activity', modulo: 'averias' },
     perfil:       { vista: 'config', ancla: 'cfg-perfil', titulo: 'Mi perfil', seccion: 'Ajustes', icono: 'user-round' },
     sello:        { vista: 'config', ancla: 'cfg-sello', titulo: 'Cámara y sello', seccion: 'Ajustes', icono: 'camera', modulo: 'nueva' },
-    conexion:     { vista: 'config', ancla: 'conexion-box', titulo: 'Conexión y sincronización', seccion: 'Ajustes', icono: 'cloud' },
+    conexion:     { vista: 'config', ancla: 'cfg-apk', titulo: 'Conexión y sincronización', seccion: 'Ajustes', icono: 'cloud', contador: 'apk' },
     respaldo:     { vista: 'config', ancla: 'cfg-respaldo', titulo: 'Exportar y respaldo', seccion: 'Ajustes', icono: 'database', soloAdmin: true },
     usuarios:     { vista: 'usuarios', titulo: 'Usuarios', seccion: 'Ajustes', icono: 'shield-check', soloAdmin: true },
     mas:          { vista: 'mas', titulo: 'Más', seccion: 'Menú', icono: 'layout-grid' }   // pantalla de tarjetas (no sale en el menú lateral)
@@ -3234,7 +3239,7 @@ let seccionesAbiertas = {};
 function renderMenu() {
     const nav = document.getElementById('menu-items');
     if (!nav) return;
-    const contadores = { pend: new Set(observaciones.filter(o => o.estado !== 'Subsanado').map(o => `${o.supervision_id}|${o.item}|${o.dni || o.tecnico}`)).size, sgs: typeof sgsAbiertasN !== 'undefined' ? sgsAbiertasN : 0 };
+    const contadores = { pend: new Set(observaciones.filter(o => o.estado !== 'Subsanado').map(o => `${o.supervision_id}|${o.item}|${o.dni || o.tecnico}`)).size, sgs: typeof sgsAbiertasN !== 'undefined' ? sgsAbiertasN : 0, apk: typeof apkHayNueva !== 'undefined' && apkHayNueva ? 1 : 0 };
     nav.innerHTML = SECCIONES.map(sec => {
         const items = Object.entries(PANTALLAS).filter(([k, p]) => p.seccion === sec && pantallaPermitida(k));
         if (!items.length) return '';
@@ -4093,7 +4098,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-16 22:27';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-16 22:55';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -4262,6 +4267,79 @@ async function explicarErrorCamara(e, respaldo) {
     } else {
         mostrarAyudaPermisos('camara', { reintentar, alternativa: usarSistema, detalle: 'No se pudo abrir la cámara de la app' + (n ? ` (${n})` : '') + '. Prueba con la cámara del celular.' });
     }
+}
+
+
+// ui/apk.js — Actualizar la app instalada (APK Winner).
+// El contenido de la app se actualiza solo desde GitHub Pages; el APK solo cambia cuando cambian
+// el ícono, el nombre o el color de inicio. Este módulo avisa cuando hay un APK más nuevo y lo descarga
+// (Android siempre pide confirmar la instalación: ninguna app fuera de Play Store puede saltarse ese paso).
+// Publicar uno nuevo: subir apk/Winner.apk y subir versionCode en apk/version.json del repositorio de Pages.
+
+const APK_BASE = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/apk/';
+let apkInfo = null, apkHayNueva = false, apkAvisado = false;
+
+function apkInstaladoVersion() {
+    try { return Number(localStorage.getItem('apkInstalado')) || 0; } catch (e) { return 0; }
+}
+function apkGuardarVersion(v) {
+    try { localStorage.setItem('apkInstalado', String(v)); } catch (e) { /* sin almacenamiento */ }
+}
+function enApk() {
+    const t = typeof entornoApp === 'function' ? entornoApp().tipo : '';
+    return t === 'apk' || t === 'webview';
+}
+
+async function revisarApk() {
+    try {
+        const r = await fetch(APK_BASE + 'version.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) return;
+        apkInfo = await r.json();
+    } catch (e) { return; }                       // sin señal: se revisa la próxima vez
+    let inst = apkInstaladoVersion();
+    // Primera vez dentro del APK: se asume que tiene la última (sino avisaría a quien recién la instaló)
+    if (enApk() && !inst) { inst = apkInfo.versionCode; apkGuardarVersion(inst); }
+    apkHayNueva = enApk() && apkInfo.versionCode > inst;
+    pintarApk();
+    if (typeof renderMenu === 'function') renderMenu();
+    if (apkHayNueva && !apkAvisado) {
+        apkAvisado = true;
+        mostrarToast('📲 Hay una versión nueva de la app Winner: Ajustes › Conexión');
+    }
+}
+
+function pintarApk() {
+    const box = document.getElementById('apk-box');
+    if (!box) return;
+    if (!apkInfo) { box.innerHTML = '<p class="text-xs text-slate-500">Sin datos del APK (revisa la señal).</p>'; return; }
+    const url = APK_BASE + (apkInfo.archivo || 'Winner.apk');
+    const inst = apkInstaladoVersion();
+    const estado = !enApk() ? '<span class="text-slate-500">Estás en el navegador: instala el APK para tener la app con ícono.</span>'
+        : apkHayNueva ? `<span class="text-amber-700 font-bold">Hay una versión nueva (v${apkInfo.versionCode}). Tienes la v${inst}.</span>`
+        : `<span class="text-emerald-700 font-semibold">✓ Tienes la última versión (v${apkInfo.versionCode}).</span>`;
+    box.innerHTML = `
+        <p class="text-xs">${estado}</p>
+        ${apkInfo.notas ? `<p class="text-[11px] text-slate-500">Novedades: ${esc(apkInfo.notas)}</p>` : ''}
+        <div class="flex flex-wrap gap-2">
+            <a href="${url}" download onclick="apkDescargado()" class="min-h-[40px] inline-flex items-center gap-1.5 ${apkHayNueva || !enApk() ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 border border-slate-300'} text-xs font-bold px-3 rounded-xl">⬇️ Descargar e instalar</a>
+            <button type="button" onclick="compartirApk()" class="min-h-[40px] bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold px-3 rounded-xl">Compartir enlace</button>
+        </div>
+        <p class="text-[11px] text-slate-500">Al terminar la descarga, toca la notificación y luego <b>Actualizar</b>. Si Android lo bloquea, activa "Permitir de esta fuente". Tus datos no se pierden.</p>`;
+}
+
+function apkDescargado() {
+    if (apkInfo) apkGuardarVersion(apkInfo.versionCode);
+    apkHayNueva = false;
+    setTimeout(() => { pintarApk(); if (typeof renderMenu === 'function') renderMenu(); }, 500);
+    mostrarToast('Descargando Winner.apk… al terminar, ábrelo y toca Actualizar');
+}
+
+async function compartirApk() {
+    const url = APK_BASE + ((apkInfo && apkInfo.archivo) || 'Winner.apk');
+    try {
+        if (navigator.share) { await navigator.share({ title: 'App Winner', text: 'Instala la app Winner:', url }); return; }
+    } catch (e) { return; }
+    try { await navigator.clipboard.writeText(url); mostrarToast('Enlace copiado'); } catch (e) { mostrarToast(url); }
 }
 
 
@@ -17089,6 +17167,7 @@ async function iniciarAppInterno() {
     iniciarNavegacion();
     // App instalada: se entra con la cuenta Google (sin señal, con la última sesión guardada)
     await iniciarSesion();
+    setTimeout(revisarApk, 3000);   // ¿hay un APK más nuevo? (no frena el arranque)
     iniciarSync();
     iniciarPresencia();
     avisoPresencia();
