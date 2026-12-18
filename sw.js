@@ -1,5 +1,5 @@
 // Service worker: la app abre sin señal. Los datos van y vienen de Sheets por la red.
-const CACHE = 'ftth-5108e9a5d9';
+const CACHE = 'ftth-d25121fa5f';
 const BASICOS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASICOS)).then(() => self.skipWaiting())); });
 const TESELAS = 'ftth-teselas';   // mapa de las zonas recorridas (para usarlo sin señal); no se borra al actualizar
