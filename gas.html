@@ -1214,6 +1214,8 @@ return {createIcons:createIcons,icons:I};})();</script>
                                     </div>
                                 </div>
                                 <div id="tec2_info" class="hidden text-[11px] rounded-lg px-2.5 py-1.5"></div>
+                                <!-- Lo que SGS tiene como técnico de apoyo de la cuadrilla (se llena solo si está vacío; se puede cambiar) -->
+                                <div id="tec2_sgs" class="hidden" aria-live="polite"></div>
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                     <div class="doc-foto mt-1.5" data-doc="tec2_fotocheck" data-etiqueta="Fotocheck Técnico 2"></div>
                                     <div class="doc-foto mt-1.5" data-doc="tec2_licencia" data-etiqueta="Licencia Técnico 2" data-si="tec2_licencia"></div>
@@ -4327,6 +4329,7 @@ function mostrarResultado(reg) {
 
 function nuevaInspeccion(silencio) {
     limpiarFormulario(silencio);
+    const t2s = document.getElementById('tec2_sgs'); if (t2s) t2s.classList.add('hidden');
     document.getElementById('resultado').classList.add('hidden');
     document.getElementById('wizard').classList.remove('hidden');
     document.getElementById('wizard-pasos').classList.remove('hidden');
@@ -4466,7 +4469,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-18 09:49';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-18 13:27';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -5386,11 +5389,13 @@ function toggleTecnico2() {
     // Solo "Vehículo · 2 técnicos" muestra el Técnico 2
     const tec2 = document.getElementById('bloque-tec2');
     tec2.classList.toggle('hidden', document.getElementById('tipo_cuadrilla').value !== '2');
+    if (typeof revisarCuadrillaSgs === 'function') revisarCuadrillaSgs();
 }
 
 // Al escribir nombre o DNI: si el técnico ya existe, completa datos y muestra su historial
 function buscarTecnicoForm(n, por) {
     setTimeout(avisoDniRepetido, 0);
+    if (typeof revisarCuadrillaSgs === 'function') revisarCuadrillaSgs();
     const nombreEl = document.getElementById(`tec${n}_nombre`);
     const dniEl = document.getElementById(`tec${n}_dni`);
     const info = document.getElementById(`tec${n}_info`);
@@ -9096,6 +9101,57 @@ async function aplicarDetalleSgs(sgsId) {
 }
 
 
+/* ---------- Técnico de apoyo (T2) que SGS tiene registrado para la cuadrilla ----------
+   Al elegir la cuadrilla o el técnico 1 se pregunta a SGS. Si el T2 está vacío se llena con el de SGS (nombre y DNI);
+   se puede cambiar: si hoy viene otro, con su DNI se registra en SGS al enviar (sgsAsegurarT2_ en el servidor). */
+const sgsCuadMemo = {};
+let sgsCuadTimer = null, sgsT2Actual = null;
+function revisarCuadrillaSgs() { clearTimeout(sgsCuadTimer); sgsCuadTimer = setTimeout(traerCuadrillaSgs, 700); }
+const claveCuadSgs = () => normSgs((elS('cuadrilla_sel') || {}).value) + '|' + String((elS('tec1_dni') || {}).value || '').trim();
+async function traerCuadrillaSgs() {
+    const caja = elS('tec2_sgs');
+    if (!caja) return;
+    const cuad = String((elS('cuadrilla_sel') || {}).value || '').trim(), d1 = String((elS('tec1_dni') || {}).value || '').trim();
+    const bloque = elS('bloque-tec2');
+    if (!puedeSgs() || !(cuad || d1) || (bloque && bloque.classList.contains('hidden'))) { caja.classList.add('hidden'); return; }
+    const k = claveCuadSgs();
+    let r = sgsCuadMemo[k];
+    if (!r) {
+        if (!navigator.onLine) { caja.classList.add('hidden'); return; }
+        try { r = await llamarApiSinBarra('sgsCuadrilla', { cuadrilla: cuad, tec1_dni: d1, tec1_nombre: String((elS('tec1_nombre') || {}).value || '') }); }
+        catch (e) { return; }
+        if (!r || !r.ok) return;
+        sgsCuadMemo[k] = r;
+    }
+    if (claveCuadSgs() !== k) return;            // cambió la cuadrilla mientras SGS respondía
+    pintarCuadrillaSgs(r);
+}
+function pintarCuadrillaSgs(r) {
+    const caja = elS('tec2_sgs'), t2 = r && r.t2;
+    sgsT2Actual = t2 && t2.nombre ? t2 : null;
+    if (!sgsT2Actual) { caja.classList.add('hidden'); return; }
+    const nom = elS('tec2_nombre'), dni = elS('tec2_dni');
+    if (!nom.value.trim() && !dni.value.trim()) {
+        nom.value = t2.nombre; dni.value = t2.dni || '';
+        const det = elS('bloque-tec2'); if (det && det.tagName === 'DETAILS') det.open = true;
+        if (typeof guardarBorrador === 'function') setTimeout(guardarBorrador, 0);
+    }
+    const igual = t2.dni ? dni.value.trim() === t2.dni : normSgs(nom.value) === normSgs(t2.nombre);
+    caja.className = 'text-[11px] rounded-lg px-2.5 py-1.5 border ' + (igual ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900');
+    caja.innerHTML = igual
+        ? `📥 <b>De SGS</b>: es el apoyo registrado de esta cuadrilla.${t2.dni ? '' : ' SGS no tiene su DNI: escríbelo (con su fotocheck).'} Si hoy viene otro, cámbialo: con su DNI, al enviar se registra en SGS.`
+        : `En SGS el apoyo de esta cuadrilla es <b>${esc(t2.nombre)}</b>${t2.dni ? ' · ' + esc(t2.dni) : ''}. Si hoy viene otro, déjalo así: con su DNI se registra en SGS al enviar. <button type="button" onclick="usarT2Sgs()" class="underline font-bold">Usar el de SGS</button>`;
+    caja.classList.remove('hidden');
+}
+function usarT2Sgs() {
+    const t2 = sgsT2Actual;
+    if (!t2) return;
+    elS('tec2_nombre').value = t2.nombre; elS('tec2_dni').value = t2.dni || '';
+    buscarTecnicoForm(2, t2.dni ? 'dni' : 'nombre');
+    if (typeof guardarBorrador === 'function') guardarBorrador();
+}
+
+
 // salidas/envio.js — Envío del reporte a cuadrilla, supervisor de contrata y jefe (WhatsApp / Telegram).
 
 function telWa(t) {
@@ -10660,6 +10716,7 @@ function cargarCuadrillaCompleta(c) {
     poner('veh_placa', d.placa);
     if (d.placa) buscarVehiculoForm(); else document.getElementById('veh_info').classList.add('hidden');
     document.getElementById('movil').dataset.cargado = c.clave;   // ya está todo: buscarCuadrillaForm solo avisa
+    if (typeof revisarCuadrillaSgs === 'function') revisarCuadrillaSgs();
     buscarCuadrillaForm();
     const info = document.getElementById('cuadrilla_info');
     info.innerHTML += '<br>📥 <b>Cuadrilla cargada</b>: técnicos, movilidad y documentos de la última vez. Verifica que sean los mismos; el servicio sí lo llenas.';
