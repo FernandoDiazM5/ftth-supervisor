@@ -391,7 +391,10 @@ return {createIcons:createIcons,icons:I};})();</script>
         .zona-pin::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }      /* área de toque 44 px */
         .zona-grupo { width: 32px; height: 32px; font-size: 12px; }
         .zona-pin-elegido { transform: scale(1.18); box-shadow: 0 0 0 4px rgba(15,23,42,.55), 0 3px 8px rgba(15,23,42,.4); z-index: 2; }
-        .zona-pin.zona-pin-buscada { width: 30px; height: 30px; margin: -3px 0 0 -3px; font-size: 15px; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1d4ed8, 0 3px 8px rgba(15,23,42,.4); z-index: 3; }
+        /* espaciado: un hijo oculto al inicio o un texto vacío no deja hueco (space-y de Tailwind los cuenta) */
+[class*="space-y-"] > .hidden:first-child + :not(.hidden), [class*="space-y-"] > .hidden:first-child + .hidden + :not(.hidden) { margin-top: 0 !important; }
+#ruta-estado:empty { display: none; }
+.zona-pin.zona-pin-buscada { width: 30px; height: 30px; margin: -3px 0 0 -3px; font-size: 15px; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1d4ed8, 0 3px 8px rgba(15,23,42,.4); z-index: 3; }
         .zona-ctrl { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; border-radius: var(--r-control); overflow: hidden;
             background: var(--c-superficie); box-shadow: 0 2px 8px rgba(15,23,42,.18); z-index: 5; }
         .zona-ctrl button { width: var(--toque); height: var(--toque); display: grid; place-items: center; color: var(--c-texto-2); }
