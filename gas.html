@@ -381,6 +381,7 @@ return {createIcons:createIcons,icons:I};})();</script>
         .zona-pin::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }      /* área de toque 44 px */
         .zona-grupo { width: 32px; height: 32px; font-size: 12px; }
         .zona-pin-elegido { transform: scale(1.18); box-shadow: 0 0 0 4px rgba(15,23,42,.55), 0 3px 8px rgba(15,23,42,.4); z-index: 2; }
+        .zona-pin.zona-pin-buscada { width: 30px; height: 30px; margin: -3px 0 0 -3px; font-size: 15px; box-shadow: 0 0 0 3px #fff, 0 0 0 6px #1d4ed8, 0 3px 8px rgba(15,23,42,.4); z-index: 3; }
         .zona-ctrl { position: absolute; right: 8px; top: 8px; display: flex; flex-direction: column; border-radius: var(--r-control); overflow: hidden;
             background: var(--c-superficie); box-shadow: 0 2px 8px rgba(15,23,42,.18); z-index: 5; }
         .zona-ctrl button { width: var(--toque); height: var(--toque); display: grid; place-items: center; color: var(--c-texto-2); }
@@ -448,7 +449,7 @@ return {createIcons:createIcons,icons:I};})();</script>
         .zona-filtro { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-radius: var(--r-control);
             background: var(--c-primario-suave); border: 1px solid var(--c-primario-borde); color: var(--c-primario-fuerte); font-size: var(--t-etiqueta); }
         .zona-filtro-x { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; border-radius: 9px; background: #fff; border: 1px solid var(--c-primario-borde); font-weight: 700; flex-shrink: 0; }
-        .zona-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+        .zona-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
         .zona-kpi { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 10px 9px 15px; border-radius: var(--r-tarjeta);
             background: var(--c-superficie); border: 1px solid var(--c-borde); box-shadow: var(--sombra-tarjeta); overflow: hidden; text-align: left; min-height: 72px; }
         .zona-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--k); }
@@ -4458,7 +4459,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-17 22:49';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-17 23:11';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -13081,7 +13082,7 @@ const ZONA_DIAS = [1, 7, 15, 30];
 const ZONA_DIAS_MAX = 35;                    // el Estudio de averías guarda el detalle de ~35 días
 // periodo: { n: días hasta hoy } o { desde, hasta } (aaaa-mm-dd) · filtro: { tipo, valor, n } · dia: aaaa-mm-dd elegido en la barrita
 let zona = { centro: null, vista: null, radio: 500, periodo: { n: 7 }, rangoAbierto: false, filtro: null, dia: '', ficha: null,
-    pestana: 'resumen', lista: 'todo', hist: null, histClave: '', histError: '', cargando: false, estadosOff: {}, fuentesOff: {}, pines: [], coordsAbierto: false, modo: 'puntos', comp: null, avisoClave: '', verRuta: false, rutaOcultas: 0, det: {}, detCargando: {}, cto: {}, tec: {}, ctoCola: null, compartir: false };
+    pestana: 'resumen', lista: 'todo', hist: null, histClave: '', histError: '', cargando: false, estadosOff: {}, fuentesOff: {}, pines: [], coordsAbierto: false, modo: 'puntos', comp: null, avisoClave: '', verRuta: false, rutaOcultas: 0, det: {}, detCargando: {}, cto: {}, ctoCand: {}, tec: {}, ctoCola: null, compartir: false };
 // Radio y período elegidos la última vez (solo en este celular)
 (function cargarPrefsZona() {
     try {
@@ -13170,6 +13171,7 @@ async function restaurarEstadoZona() {
     try { g = JSON.parse(localStorage.getItem('zonaEstado') || 'null'); } catch (e) { g = null; }
     if (g) {
         ['radio', 'periodo', 'vista', 'modo', 'verRuta', 'pestana', 'lista', 'filtro', 'dia', 'fuentesOff', 'estadosOff'].forEach(k => { if (g[k] !== undefined && g[k] !== null) zona[k] = g[k]; });
+        if (zona.lista === 'sup') zona.lista = 'todo';
         if (g.c) {
             zona.centro = g.c;
             try {
@@ -13439,19 +13441,7 @@ function itemsZona() {
             items.push({ fuente: 'tr', lat: g.lat, lon: g.lon, dist: x.dist, orden: String(x.orden || ''), pedido: String(x.pedido || ''), cuadrilla: normCuadZona(x.cuadrilla), partner: partnerZona(x.partner, x.cuadrilla), dia: x.dia,
                 titulo: (x.emp === 'I' ? 'Instalación' : x.emp === 'P' ? 'Postventa' : 'Trabajo') + ' · OT ' + (x.orden || '-'), detalle: x.tipo || '', fecha: x.fest || x.dia, x }); });
     }
-    (typeof supervisiones !== 'undefined' ? supervisiones : []).forEach(s => {
-        const g = gpsZona(s.gps);
-        if (!g) return;
-        const dist = dentro(g.lat, g.lon);
-        if (dist < 0) return;
-        const fs = fechaTextoZona(s.fecha), dia = isoDeTextoZona(fs);
-        const rg = rangoZonaActual();
-        if (dia && (dia < rg.desde || dia > rg.hasta)) return;            // mis supervisiones: solo las del período
-        items.push({ fuente: 'sup', lat: g.lat, lon: g.lon, dist, orden: String(s.nro_orden || ''), pedido: String(s.pedido || ''), cuadrilla: normCuadZona(s.cuadrilla || s.movil),
-            partner: partnerZona(s.contrata, s.cuadrilla || s.movil), dia,
-            titulo: 'Mi supervisión · OT ' + (s.nro_orden || '-'), detalle: String(s.dictamen || '').replace(/^[^\p{L}]+/u, ''), fecha: fs, s });
-    });
-    items.forEach(x => { if (x.orden && zona.cto[x.orden] !== undefined) x.cto = zona.cto[x.orden]; });
+    items.forEach(x => { if (x.orden && zona.cto[x.orden] !== undefined) x.cto = zona.cto[x.orden]; if (x.orden && zona.ctoCand[x.orden]) x.ctoCand = zona.ctoCand[x.orden]; });
     const vig = vigiladaActual();
     if (vig && zona.hist) { const vistos = new Set(vig.vistos || []); items.forEach(x => { if (x.orden && x.fuente !== 'sup' && !vistos.has(x.orden)) x.nueva = true; }); }
     return items.sort((a, b) => a.dist - b.dist);
@@ -13557,7 +13547,7 @@ function dibujarZona() {
                 const x = g.l[0], f = FUENTES_ZONA[x.fuente];
                 const color = x.fuente === 'ruta' ? x.est.pin : f.pin, letra = x.fuente === 'ruta' ? '' : f.letra;
                 const ojo = x.fuente === 'av' && alerta.has(x.orden);
-                marcas.push(`<button type="button" data-pin onclick="tocarPinZona(${k})" aria-label="${esc(x.titulo)}${ojo ? ' (después de tu supervisión)' : ''}" style="position:absolute;left:${q.x - 12}px;top:${q.y - 12}px" class="zona-pin ${color} ${ojo ? 'zona-pin-alerta' : x.nueva ? 'zona-pin-nueva' : ''} ${elegido ? 'zona-pin-elegido' : ''}">${letra}</button>`);
+                marcas.push(`<button type="button" data-pin onclick="tocarPinZona(${k})" aria-label="${esc(x.titulo)}${ojo ? ' (después de tu supervisión)' : ''}" style="position:absolute;left:${q.x - 12}px;top:${q.y - 12}px" class="zona-pin ${color} ${x.centro ? 'zona-pin-buscada' : ''} ${ojo ? 'zona-pin-alerta' : x.nueva ? 'zona-pin-nueva' : ''} ${elegido ? 'zona-pin-elegido' : ''}">${x.centro ? '★' : letra}</button>`);
             }
         });
     }
@@ -13576,7 +13566,7 @@ function pintarLeyendaZona() {
     if (!zona.centro) { caja.innerHTML = ''; return; }
     const todos = itemsZona();
     const n = f => todos.filter(x => x.fuente === f).length;
-    caja.innerHTML = ['ruta', 'av', 'tr', 'sup'].filter(f => n(f) || f !== 'sup').map(f => {
+    caja.innerHTML = ['ruta', 'av', 'tr'].map(f => {
         const F = FUENTES_ZONA[f], off = !!zona.fuentesOff[f];
         return `<button type="button" onclick="capaZona('${f}')" aria-pressed="${!off}" class="zona-capa ${off ? 'zona-capa-off' : ''}" title="${off ? 'Mostrar' : 'Ocultar'} ${F.n}">
             <span class="zona-capa-punto" style="background:${F.color}">${F.letra || ''}</span>${F.corto}<b>${n(f)}</b></button>`;
@@ -13655,7 +13645,7 @@ function pintarFichaZona() {
             ${d.cliente ? `<p class="flex items-center gap-1.5 text-slate-800">${ico('user')}<span class="truncate">${esc(d.cliente)}</span></p>` : ''}
             ${d.direccion ? `<p class="flex items-start gap-1.5">${ico('house')}<span>${esc(d.direccion)}${d.distrito ? ' · ' + esc(d.distrito) : ''}</span></p>` : ''}
             ${x.cuadrilla ? `<p class="flex items-center gap-1.5 font-semibold text-slate-800">${ico('users')}<span class="truncate">${esc(x.cuadrilla)}</span></p>` : ''}
-            ${x.orden ? `<p class="flex items-center gap-1.5">${ico('box')}${x.cto ? `<span>CTO <b class="text-slate-800">${esc(x.cto)}</b></span>${zona.filtro && zona.filtro.tipo === 'cto' ? '' : ` <button type="button" onclick="filtrarZona('cto', '${escJs(x.cto)}', 'CTO ${escJs(x.cto)}')" class="underline font-bold text-blue-700">Solo esta CTO</button>`}` : x.cto === '' ? '<span>Phoenix no tiene su CTO</span>' : zona.ctoCola && zona.ctoCola.activo ? `<span>${girando('Buscando su CTO…')}</span>` : '<span>CTO sin consultar</span>'}</p>` : ''}
+            ${x.orden ? `<p class="flex items-center gap-1.5">${ico('box')}${x.cto ? `<span>CTO <b class="text-slate-800">${esc(x.cto)}</b></span>${zona.filtro && zona.filtro.tipo === 'cto' ? '' : ` <button type="button" onclick="filtrarZona('cto', '${escJs(x.cto)}', 'CTO ${escJs(x.cto)}')" class="underline font-bold text-blue-700">Solo esta CTO</button>`}` : x.cto === '' ? (x.ctoCand ? `<span>CTO por confirmar · candidatas ${esc(x.ctoCand.join(', '))}</span>` : '<span>Phoenix no tiene su CTO</span>') : zona.ctoCola && zona.ctoCola.activo ? `<span>${girando('Buscando su CTO…')}</span>` : '<span>CTO sin consultar</span>'}</p>` : ''}
             <p>${esc([x.fecha, (x.pedido || d.pedido) && 'pedido ' + (x.pedido || d.pedido)].filter(Boolean).join(' · '))}</p>
             ${v.ante ? `<p class="zona-ficha-ante">Trabajo previo hace ${String(v.ante.dias).replace('.', ',')} d: ${esc(v.ante.cuadrilla || v.ante.partner || '')}</p>` : ''}
             ${cargando === true ? `<p class="text-blue-700">${girando('Trayendo la orden de Phoenix…')}</p>` : ''}
@@ -13924,7 +13914,7 @@ function resumenZonaHtml(items, base = items) {
     const h = zona.hist, partes = [];
     const n = f => items.filter(x => x.fuente === f).length;
     partes.push(`<div class="zona-kpis">
-        ${[['ruta', 'En la ruta'], ['av', 'Averías'], ['tr', 'Inst./postv.'], ['sup', 'Mías']].map(([k, t]) => `<button type="button" onclick="verTipoZona('${k}')" class="zona-kpi" style="--k:${FUENTES_ZONA[k].color}" aria-label="${n(k)} ${t}: ver la lista">
+        ${[['ruta', zona.verRuta ? 'De la búsqueda' : 'OT buscada'], ['av', 'Averías'], ['tr', 'Inst./postv.']].map(([k, t]) => `<button type="button" onclick="verTipoZona('${k}')" class="zona-kpi" style="--k:${FUENTES_ZONA[k].color}" aria-label="${n(k)} ${t}: ver la lista">
             <span class="zona-kpi-n">${n(k)}</span><span class="zona-kpi-t"><i data-lucide="${FUENTES_ZONA[k].ico}" class="w-3.5 h-3.5 shrink-0"></i>${t}</span></button>`).join('')}
     </div>`);
     partes.push(nuevasZonaHtml(base));
@@ -14030,7 +14020,7 @@ function supervisarZonaHtml(ruta) {
 }
 
 function listaZonaHtml(items) {
-    const filtros = [['todo', 'Todo'], ['ruta', 'Ruta'], ['av', 'Averías'], ['tr', 'Inst./postv.'], ['sup', 'Mías']]
+    const filtros = [['todo', 'Todo'], ['ruta', zona.verRuta ? 'Búsqueda' : 'OT buscada'], ['av', 'Averías'], ['tr', 'Inst./postv.']]
         .map(([k, n]) => `<button type="button" onclick="listaZona('${k}')" aria-pressed="${zona.lista === k}" class="zona-seg-btn ${zona.lista === k ? 'zona-seg-on' : ''}">${n}</button>`).join('');
     const l = items.filter(x => zona.lista === 'todo' || x.fuente === zona.lista);
     return `<div class="zona-seg flex-wrap">${filtros}</div>
@@ -14270,7 +14260,7 @@ async function lienzoZona(soloMapa) {
         g.beginPath(); g.arc(q.x, q.y, 17, 0, Math.PI * 2);
         g.fillStyle = x.fuente === 'ruta' ? (tailwind[x.est.pin] || '#334155') : colorDe(x); g.fill();
         g.lineWidth = 4; g.strokeStyle = '#fff'; g.stroke();
-        const L = x.fuente === 'ruta' ? '' : FUENTES_ZONA[x.fuente].letra;
+        const L = x.centro ? '★' : x.fuente === 'ruta' ? '' : FUENTES_ZONA[x.fuente].letra;
         if (L) { g.fillStyle = '#fff'; g.font = '900 17px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(L, q.x, q.y + 1); }
     });
     // centro
@@ -14285,10 +14275,10 @@ async function lienzoZona(soloMapa) {
     g.fillStyle = '#0f172a'; g.font = '800 44px sans-serif'; g.fillText(cabe(`${metrosZona(zona.radio)} alrededor de ${c.etiqueta}`, W - 96), 48, HM + 118);
     g.fillStyle = '#64748b'; g.font = '26px sans-serif';
     g.fillText(`${textoPeriodoZona()} · ${new Date().toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}${zona.filtro ? ' · filtro: ' + zona.filtro.n : ''}`, 48, HM + 160);
-    const k = [['ruta', 'En la ruta'], ['av', 'Averías'], ['tr', 'Inst./postv.'], ['sup', 'Mías']];
+    const k = [['ruta', zona.verRuta ? 'De la búsqueda' : 'OT buscada'], ['av', 'Averías'], ['tr', 'Inst./postv.']];
     k.forEach(([f, t], i) => {
-        const x0 = 48 + i * 250, y0 = HM + 200;
-        g.fillStyle = '#f8fafc'; g.fillRect(x0, y0, 230, 110); g.fillStyle = FUENTES_ZONA[f].color; g.fillRect(x0, y0, 8, 110);
+        const x0 = 48 + i * 330, y0 = HM + 200;
+        g.fillStyle = '#f8fafc'; g.fillRect(x0, y0, 310, 110); g.fillStyle = FUENTES_ZONA[f].color; g.fillRect(x0, y0, 8, 110);
         g.fillStyle = '#0f172a'; g.font = '800 52px sans-serif'; g.fillText(String(items.filter(x => x.fuente === f).length), x0 + 28, y0 + 62);
         g.fillStyle = '#64748b'; g.font = '600 24px sans-serif'; g.fillText(t, x0 + 28, y0 + 96);
     });
@@ -14307,11 +14297,28 @@ async function lienzoZona(soloMapa) {
    las averías agrupadas primero, hasta 40 por zona. Se detiene al cambiar el centro y se pausa fuera de la pantalla. */
 const ZONA_CTO_MAX = 40;
 const ctoValida = x => /[A-Za-z]/.test(x) && /\d/.test(x) && String(x).trim().length >= 5;
+// Instalaciones: Phoenix no llena "CTO"; trae las cajas candidatas CTO1/CTO2/CTO3 y en RRINST el número de la que se usó
+function ctoCandidatasTec(t) {
+    const l = [];
+    ((t && t.datos) || []).forEach(d => { const m = String(d.descripcion || '').trim().match(/^cto\s*([1-9])$/i); if (m && ctoValida(String(d.valor || ''))) l[+m[1] - 1] = String(d.valor).trim().toUpperCase(); });
+    return l;
+}
 function ctoDeTec(t) {
     if (!t) return '';
     if (t.cto && ctoValida(t.cto)) return String(t.cto).trim().toUpperCase();
     const c = (t.cajas || []).map(k => String(k.caja || '').trim()).find(ctoValida);
-    return c ? c.toUpperCase() : '';
+    if (c) return c.toUpperCase();
+    const cand = ctoCandidatasTec(t);
+    const rr = ((t.datos || []).find(d => /^rrinst$/i.test(String(d.descripcion || '').trim())) || {}).valor;
+    const n = parseInt(rr, 10);
+    return n >= 1 && cand[n - 1] ? cand[n - 1] : '';
+}
+// Lo que se sabe de la CTO de una OT: la asignada y, si Phoenix trae varias candidatas, las otras
+function fijarCtoZona(orden, t) {
+    zona.tec[orden] = t;
+    zona.cto[orden] = ctoDeTec(t);
+    const cand = ctoCandidatasTec(t).filter(Boolean);
+    if (cand.length > 1 || (cand.length && !zona.cto[orden])) zona.ctoCand[orden] = cand; else delete zona.ctoCand[orden];
 }
 function claveCtoZona() { const c = zona.centro; return c ? [c.lat.toFixed(5), c.lon.toFixed(5), zona.radio, zona.histClave].join('|') : ''; }
 function colaCtoZona() {
@@ -14338,9 +14345,9 @@ async function iniciarCtoZona(forzar) {
     // 1) lo guardado en el celular (instantáneo)
     const faltan = [];
     for (const orden of cola) {
-        if (zona.cto[orden] !== undefined) { st.hechos++; continue; }
-        const t = typeof datosTecnicosGuardados === 'function' ? await datosTecnicosGuardados(orden) : null;
-        if (t && t.v === 2) { zona.cto[orden] = ctoDeTec(t); zona.tec[orden] = t; st.hechos++; if (!zona.cto[orden]) st.sinCto++; }
+        if (zona.cto[orden]) { st.hechos++; continue; }
+        const t = zona.tec[orden] || (typeof datosTecnicosGuardados === 'function' ? await datosTecnicosGuardados(orden) : null);
+        if (t && t.v === 2) { fijarCtoZona(orden, t); st.hechos++; if (!zona.cto[orden]) st.sinCto++; }
         else faltan.push(orden);
     }
     repintar(true);
@@ -14356,8 +14363,7 @@ async function iniciarCtoZona(forzar) {
         if (zona.ctoCola !== st || st.detenido) break;
         try {
             const t = await traerDatosTecnicosPhx(orden);
-            zona.tec[orden] = t;
-            zona.cto[orden] = ctoDeTec(t);
+            fijarCtoZona(orden, t);
             if (!zona.cto[orden]) st.sinCto++;
             seguidos = 0;
         } catch (e) {
@@ -14501,19 +14507,23 @@ function informeZonaTexto() {
     if (zona.filtro || zona.dia) L.push(`_Filtro: ${[zona.filtro && zona.filtro.n, zona.dia && 'día ' + ddmmZona(zona.dia)].filter(Boolean).join(' · ')}_`);
     L.push(`Mapa: https:\/\/maps.google.com/?q=${c.lat.toFixed(6)},${c.lon.toFixed(6)}`);
     L.push('');
-    L.push(`*Averías finalizadas:* ${n('av')} · *Inst./postventa:* ${n('tr')}` + (n('ruta') ? ` · *OT de la búsqueda:* ${n('ruta')}` : '') + (n('sup') ? ` · *Mis supervisiones:* ${n('sup')}` : ''));
+    L.push(`*Averías finalizadas:* ${n('av')} · *Inst./postventa:* ${n('tr')}` + (zona.verRuta && n('ruta') ? ` · *OT de la búsqueda:* ${n('ruta')}` : ''));
+    const buscada = todos.find(x => x.centro);
+    if (buscada) {
+        L.push('', '*OT BUSCADA*');
+        L.push(lineaOtZona(buscada, true));
+    }
     const nuevas = items.filter(x => x.nueva);
     if (vig && zona.hist) L.push(`*Nuevas desde la última revisión:* ${nuevas.length}`);
     // Por CTO
     const g = {};
     items.filter(x => x.cto).forEach(x => { const k = g[x.cto] = g[x.cto] || []; if (!k.some(y => y.orden === x.orden)) k.push(x); });
-    const varias = Object.entries(g).filter(([, l]) => l.length >= 2).sort((a, b) => b[1].filter(x => x.fuente === 'av').length - a[1].filter(x => x.fuente === 'av').length);
-    if (varias.length) {
-        L.push('', '*POR CTO*');
-        varias.forEach(([cto, l]) => {
+    const ctos = Object.entries(g).sort((a, b) => b[1].length - a[1].length || b[1].filter(x => x.fuente === 'av').length - a[1].filter(x => x.fuente === 'av').length);
+    if (ctos.length) {
+        L.push('', `*POR CTO* (${ctos.length} ${ctos.length === 1 ? 'caja' : 'cajas'})`);
+        ctos.forEach(([cto, l]) => {
             const av = l.filter(x => x.fuente === 'av').length;
-            L.push(`• *CTO ${cto}* — ${l.length} OT${av ? ` (${av} ${av === 1 ? 'avería' : 'averías'})` : ''}`);
-            l.slice(0, 8).forEach(x => L.push(`   - OT ${x.orden} · ${FUENTES_ZONA[x.fuente].corto}${x.nueva ? ' · NUEVA' : ''} · ${ddmmZona(x.dia) || ''} · ${tituloNatural(x.detalle || '')}${x.cuadrilla ? ' · ' + x.cuadrilla : ''}`));
+            L.push(`• *CTO ${cto}* — ${l.length} OT${av ? ` (${av} ${av === 1 ? 'avería' : 'averías'})` : ''}: ${l.map(x => x.orden).join(', ')}`);
         });
     }
     const pos = posSupervisionZona();
@@ -14525,13 +14535,27 @@ function informeZonaTexto() {
     if (red.length >= 2) L.push('', `*Posible falla de red o CTO:* ${red.length} averías de red / conector de caja.`);
     const cp = zona.comp && zona.comp.clave === zona.histClave && zona.comp.r ? zona.comp : null;
     if (cp) L.push('', `*Comparación:* averías ${cp.r.av.length} → ${zona.hist.av.length} (${ddmmZona(cp.ant.desde)}–${ddmmZona(cp.ant.hasta)} vs ${textoPeriodoZona()})`);
-    const av = items.filter(x => x.fuente === 'av').sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
-    if (av.length) {
-        L.push('', '*AVERÍAS*');
-        av.slice(0, 15).forEach(x => L.push(`• OT ${x.orden} · ${ddmmZona(x.dia)} · ${tituloNatural(x.detalle || '')}${x.cto ? ' · CTO ' + x.cto : ''}${x.cuadrilla ? ' · ' + x.cuadrilla : ''}`));
-        if (av.length > 15) L.push(`… y ${av.length - 15} más`);
-    }
+    // Todo lo que se ve (lo tachado en la leyenda no entra), por tipo y de lo más reciente a lo más antiguo
+    const MAX = 40;
+    let puestas = 0;
+    [['av', 'AVERÍAS'], ['tr', 'INSTALACIONES / POSTVENTA'], ['ruta', 'OTRAS OT DE LA BÚSQUEDA']].forEach(([f, t]) => {
+        const l = items.filter(x => x.fuente === f && !x.centro).sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
+        if (!l.length) return;
+        L.push('', `*${t}* (${l.length})`);
+        l.forEach(x => { if (puestas < MAX) { L.push(lineaOtZona(x)); puestas++; } });
+    });
+    const resto = items.filter(x => !x.centro).length - puestas;
+    if (resto > 0) L.push(`… y ${resto} más (el PDF las trae todas)`);
+    const ctoSin = items.filter(x => x.orden && !x.cto).length;
+    if (ctoSin && zona.ctoCola && zona.ctoCola.activo) L.push('', `_Aún se está consultando la CTO de ${ctoSin} OT._`);
+    if (!zona.verRuta && zona.rutaOcultas) L.push('', `_Hay ${zona.rutaOcultas} OT más de tu búsqueda en el círculo (no incluidas)._`);
     return L.join('\n');
+}
+// Una OT en una línea: OT · fecha · trabajo · CTO · distancia · cuadrilla
+function lineaOtZona(x, larga) {
+    const est = x.fuente === 'ruta' && x.estado ? ' · ' + tituloNatural(x.estado) : '';
+    const cto = x.cto ? ' · *CTO ' + x.cto + '*' : x.ctoCand ? ' · CTO por confirmar (' + x.ctoCand.join(' / ') + ')' : '';
+    return `• OT ${x.orden || '-'}${x.nueva ? ' · NUEVA' : ''}${est} · ${ddmmZona(x.dia) || '-'} · ${tituloNatural(x.detalle || '') || '-'}${cto}${x.centro ? '' : ' · a ' + metrosZona(x.dist)}${x.cuadrilla ? (larga ? '\n   Cuadrilla: ' : ' · ') + x.cuadrilla : ''}`;
 }
 // El botón de copiar de la cabecera ahora abre "Compartir" (texto editable + WhatsApp, Telegram, PDF, imagen)
 function copiarResumenZona() { abrirCompartirZona(); }
@@ -14598,7 +14622,7 @@ async function descargarPdfZona() {
         const [html2pdf, cv] = await Promise.all([cargarHtml2pdf(), lienzoZona(true)]);
         const img = cv.toDataURL('image/jpeg', 0.9);
         const items = itemsZona().filter(visibleZona);
-        const fila = x => `<tr><td>${esc(x.orden || '')}${x.nueva ? ' <b style="color:#1d4ed8">NUEVA</b>' : ''}</td><td>${esc(FUENTES_ZONA[x.fuente].corto)}</td><td>${esc(ddmmZona(x.dia) || '')}</td><td>${esc(tituloNatural(x.detalle || ''))}</td><td>${esc(x.cuadrilla || '')}</td><td>${esc(x.cto || '')}</td><td style="text-align:right">${metrosZona(x.dist)}</td></tr>`;
+        const fila = x => `<tr${x.centro ? ' style="background:#eff6ff;font-weight:bold"' : ''}><td>${x.centro ? '★ ' : ''}${esc(x.orden || '')}${x.nueva ? ' <b style="color:#1d4ed8">NUEVA</b>' : ''}</td><td>${esc(x.centro ? 'Buscada' : FUENTES_ZONA[x.fuente].corto)}</td><td>${esc(ddmmZona(x.dia) || '')}</td><td>${esc(tituloNatural(x.detalle || ''))}</td><td>${esc(x.cuadrilla || '')}</td><td>${esc(x.cto || (x.ctoCand ? '¿' + x.ctoCand.join(' / ') + '?' : ''))}</td><td style="text-align:right">${metrosZona(x.dist)}</td></tr>`;
         const g = {};
         items.filter(x => x.cto).forEach(x => { const k = g[x.cto] = g[x.cto] || []; if (!k.some(y => y.orden === x.orden)) k.push(x); });
         const varias = Object.entries(g).filter(([, l]) => l.length >= 2).sort((a, b) => b[1].length - a[1].length);
@@ -14613,12 +14637,13 @@ async function descargarPdfZona() {
               <div><h1>Zona a la redonda${vigiladaActual() ? ' · ' + esc(vigiladaActual().nombre) : ''}</h1><div style="color:#475569">${esc(metrosZona(zona.radio))} alrededor de ${esc(c.etiqueta)}${c.distrito ? ' (' + esc(c.distrito) + ')' : ''} · ${esc(textoPeriodoZona())} · ${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}</div></div>
               <div style="text-align:right;color:#475569">${new Date().toLocaleString('es-PE', { hour12: false })}<br>${esc((usuarioActual && usuarioActual.nombre) || '')}</div></div>
             <img src="${img}" style="width:100%;border-radius:6px">
-            <div style="margin-top:8px">${[['av', 'Averías'], ['tr', 'Inst./postventa'], ['ruta', 'OT de la búsqueda'], ['sup', 'Mis supervisiones']].map(([k, t]) => `<span class="kpi"><b>${items.filter(x => x.fuente === k).length}</b>${t}</span>`).join('')}</div>
+            <div style="margin-top:8px">${[['av', 'Averías'], ['tr', 'Inst./postventa'], ['ruta', zona.verRuta ? 'OT de la búsqueda' : 'OT buscada']].map(([k, t]) => `<span class="kpi"><b>${items.filter(x => x.fuente === k).length}</b>${t}</span>`).join('')}<span class="kpi"><b>${Object.keys(g).length}</b>CTO</span></div>
+            ${Object.keys(g).length ? `<h2>Por CTO</h2><table><thead><tr><th>CTO</th><th>OT</th><th>Averías</th><th>Inst./postv.</th><th>Órdenes</th></tr></thead><tbody>${Object.entries(g).sort((a, b) => b[1].length - a[1].length).map(([cto, l]) => `<tr><td><b>${esc(cto)}</b></td><td>${l.length}</td><td>${l.filter(x => x.fuente === 'av').length}</td><td>${l.filter(x => x.fuente === 'tr').length}</td><td>${l.map(x => (x.centro ? '★' : '') + esc(x.orden)).join(', ')}</td></tr>`).join('')}</tbody></table>` : ''}
             ${zona.filtro || zona.dia ? `<p><i>Filtro: ${esc([zona.filtro && zona.filtro.n, zona.dia && 'día ' + ddmmZona(zona.dia)].filter(Boolean).join(' · '))}</i></p>` : ''}
             ${varias.map(([cto, l]) => tabla(`CTO ${esc(cto)} · ${l.length} OT`, l)).join('')}
             ${vigiladaActual() ? tabla('Nuevas desde la última revisión', items.filter(x => x.nueva)) : ''}
             ${pos.length ? `<h2>Averías después de mi supervisión</h2><table><tbody>${pos.map(a => `<tr><td>OT ${esc(a.av.orden)}</td><td>${ddmmZona(a.av.dia)}</td><td>${a.d} d después de OT ${esc(a.m.orden || '-')}</td><td>${a.mismo ? 'mismo pedido' : 'a ' + metrosZona(a.metros)}</td><td>${esc(a.av.cuadrilla || '')}</td></tr>`).join('')}</tbody></table>` : ''}
-            ${tabla('Todas las OT de la zona', items.filter(x => x.orden).sort((a, b) => String(b.dia).localeCompare(String(a.dia))))}
+            ${tabla('Todas las OT de la zona', items.filter(x => x.orden).sort((a, b) => (b.centro - a.centro) || String(b.dia).localeCompare(String(a.dia))))}
             <p style="color:#94a3b8;margin-top:10px">Fuentes: Estudio de averías (finalizadas), Phoenix (CTO y datos de la orden), supervisiones de la app. Mapa © OpenStreetMap.</p>`;
         const base = (vigiladaActual() ? vigiladaActual().nombre : c.etiqueta);
         const nombre = `Zona_${String(base).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '_')}_${isoHoyZona()}.pdf`;
