@@ -4469,7 +4469,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-17 23:11';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-17 23:19';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -13429,17 +13429,23 @@ function itemsZona() {
     const esCentro = (o, i) => c.i === i || (c.orden && String(o.d.orden || '') === c.orden);
     const lista = rutaOrdenes.map((o, i) => [o, i]);
     if (typeof c.ref === 'number' && c.ref < 0 && ordenRef(c.ref)) lista.push([ordenRef(c.ref), c.ref]);
+    const rg = rangoZonaActual();
+    let fueraPeriodo = 0;
     lista.forEach(([o, i]) => {
         if (o.lat === null) return;
         const dist = dentro(o.lat, o.lon);
         if (dist < 0) return;
-        if (i >= 0 && !zona.verRuta && !esCentro(o, i)) { ocultas++; return; }
+        // Las otras OT de la búsqueda (p. ej. todas las de un pedido) solo cuentan si son del período elegido; la buscada, siempre
+        const centroOt = esCentro(o, i) || i === c.ref;
+        const diaOt = isoDeTextoZona(o.d.fecha_estado);
+        if (!centroOt && diaOt && (diaOt < rg.desde || diaOt > rg.hasta)) { fueraPeriodo++; return; }
+        if (i >= 0 && !zona.verRuta && !centroOt) { ocultas++; return; }
         const e = estadoRuta(o.d.estado);
         items.push({ fuente: 'ruta', i, lat: o.lat, lon: o.lon, dist, estK: e.k, est: e, orden: String(o.d.orden || ''), pedido: String(o.d.pedido || ''),
             cuadrilla: normCuadZona(o.d.cuadrilla), partner: typeof partnerRuta === 'function' ? partnerRuta(o) : '', dia: isoDeTextoZona(o.d.fecha_estado),
             titulo: 'OT ' + (o.d.orden || '-'), detalle: trabajoOrden(o.d), fecha: o.d.fecha_estado || '', estado: o.d.estado || '', centro: esCentro(o, i) || i === c.ref });
     });
-    zona.rutaOcultas = ocultas;
+    zona.rutaOcultas = ocultas; zona.rutaFueraPeriodo = fueraPeriodo;
     const h = zona.hist && zona.hist.av ? zona.hist : null;
     if (h) {
         // las OT que ya están en la ruta no se repiten
@@ -13908,7 +13914,7 @@ function cuerpoZona() {
         <button type="button" onclick="quitarFiltroZona()" class="zona-filtro-x">Quitar<i data-lucide="x" class="w-4 h-4"></i></button></div>` : '';
     let html = `${activo}${estadoCtoZonaHtml()}${avisoHistZona()}
         ${zona.verRuta && chipsEst ? `<div class="zona-chips-ruta"><span class="zona-etq">Ruta</span>${chipsEst}</div>` : ''}
-        ${zona.rutaOcultas || zona.verRuta ? `<div class="zona-otras"><i data-lucide="layers" class="w-4 h-4 shrink-0"></i><span class="flex-1 min-w-0">${zona.verRuta ? 'Viendo todas las órdenes de tu búsqueda en este círculo' : `Hay <b>${zona.rutaOcultas}</b> ${zona.rutaOcultas === 1 ? 'orden' : 'órdenes'} más de tu búsqueda en este círculo`}</span>
+        ${zona.rutaOcultas || zona.verRuta ? `<div class="zona-otras"><i data-lucide="layers" class="w-4 h-4 shrink-0"></i><span class="flex-1 min-w-0">${zona.verRuta ? 'Viendo las órdenes de tu búsqueda en este círculo y en el período' : `Hay <b>${zona.rutaOcultas}</b> ${zona.rutaOcultas === 1 ? 'orden' : 'órdenes'} más de tu búsqueda en este círculo`}${zona.rutaFueraPeriodo ? `<span class="block text-xs text-slate-500">${zona.rutaFueraPeriodo} de otras fechas no se cuentan (fuera del período)</span>` : ''}</span>
             <button type="button" onclick="verRutaZona()" class="zona-filtro-x">${zona.verRuta ? 'Ocultar' : 'Mostrar'}</button></div>` : ''}
         <div class="zona-seg zona-tabs" role="tablist">${tabs}</div>`;
     if (zona.pestana === 'supervisar') html += supervisarZonaHtml(ruta);
@@ -14558,7 +14564,7 @@ function informeZonaTexto() {
     if (resto > 0) L.push(`… y ${resto} más (el PDF las trae todas)`);
     const ctoSin = items.filter(x => x.orden && !x.cto).length;
     if (ctoSin && zona.ctoCola && zona.ctoCola.activo) L.push('', `_Aún se está consultando la CTO de ${ctoSin} OT._`);
-    if (!zona.verRuta && zona.rutaOcultas) L.push('', `_Hay ${zona.rutaOcultas} OT más de tu búsqueda en el círculo (no incluidas)._`);
+    if (!zona.verRuta && zona.rutaOcultas) L.push('', `_Hay ${zona.rutaOcultas} OT más de tu búsqueda en el círculo y el período (no incluidas)._`);
     return L.join('\n');
 }
 // Una OT en una línea: OT · fecha · trabajo · CTO · distancia · cuadrilla
