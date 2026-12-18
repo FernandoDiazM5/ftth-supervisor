@@ -2863,7 +2863,11 @@ function llamarApiDirecto(action, payload) {
 
 function enviarApi(action, payload) {
     if (MODO_GAS) {
-        return new Promise((res, rej) => google.script.run.withSuccessHandler(res).withFailureHandler(rej).api(action, payload || {}));
+        // Apps Script corta a los 6 min; si la respuesta no llega (se perdió), no se queda esperando para siempre
+        return new Promise((res, rej) => {
+            const t = setTimeout(() => rej(new Error('Google tardó demasiado en responder')), 370000);
+            google.script.run.withSuccessHandler(v => { clearTimeout(t); res(v); }).withFailureHandler(e => { clearTimeout(t); rej(e); }).api(action, payload || {});
+        });
     }
     if (!prefsForms.api_url && window.API_URL_DEFECTO) prefsForms.api_url = window.API_URL_DEFECTO;
     if (!prefsForms.api_url) return Promise.reject(new Error('Sin conexión configurada'));
@@ -4472,7 +4476,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-18 07:31';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-18 09:49';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -15302,6 +15306,16 @@ async function buscarEnPhoenix() {
     const detalleBusqueda = filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu : filtros.CodiSeguiClien ? 'Pedido ' + filtros.CodiSeguiClien
         : [phxSel.estado.map(s => s.text).join(' + '), (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || ''].filter(Boolean).join(' · ');
     mostrarCarga('Buscando en Phoenix…', detalleBusqueda, { alCancelar: () => { corte.cancelado = true; } });
+    // Reloj: si Phoenix tarda, se ve cuánto lleva (y que se puede cancelar) en vez de un "Buscando…" que parece colgado
+    const t0 = Date.now(); let ultimoAviso = 0;
+    const reloj = setInterval(() => {
+        if (Date.now() - ultimoAviso < 2500) return;                  // hay un aviso de cola/pausa en pantalla
+        const s = Math.round((Date.now() - t0) / 1000);
+        if (s < 15) return;
+        const mm = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+        actualizarCarga(s >= 60 ? 'Phoenix está respondiendo lento…' : 'Buscando en Phoenix…',
+            `${detalleBusqueda} · lleva ${mm}` + (s >= 60 ? ' · puedes cancelar y buscar con menos estados o una zona' : ''));
+    }, 1000);
     // Si algo sale mal con la entrada plegada, se abre para que se vea el aviso
     const mostrarAviso = () => { if (plegada) plegarEntradaRuta(false); };
     try {
@@ -15310,6 +15324,7 @@ async function buscarEnPhoenix() {
         const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados, busq, fresco: !!actualizandoRutaPhx }, (segundos, intento, motivo, info) => {
             boton.innerHTML = girando(botonColaPhx(segundos, motivo, info));
             estadoPhoenix(girando(textoColaPhx(segundos, intento, motivo, info)));
+            ultimoAviso = Date.now();
             actualizarCarga(motivo === 'red' ? 'Reintentando…' : info && info.tipo === 'pausa' ? 'Pausa corta…' : 'Phoenix ocupado…', textoColaPhx(segundos, intento, motivo, info));
             if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando(botonColaPhx(segundos, motivo, info));
         }, corte);
@@ -15357,7 +15372,7 @@ async function buscarEnPhoenix() {
         estadoPhoenix((red ? '📶 ' : 'Phoenix: ') + esc(textoErrorPhx(e.message || e))
             + ` <button type="button" onclick="buscarEnPhoenix()" class="ml-1 underline font-bold">Reintentar</button>`, 'error');
         if (plegada) pintarResumenRuta();
-    } finally { ocupadoPhoenix(false); boton.innerHTML = textoBoton; cuentaPausaPhx(pausaSiguiente); }
+    } finally { clearInterval(reloj); ocupadoPhoenix(false); boton.innerHTML = textoBoton; cuentaPausaPhx(pausaSiguiente); }
 }
 
 // ---------- Cola automática: Phoenix atiende una consulta a la vez (una sola cuenta de WIN para todos) ----------
