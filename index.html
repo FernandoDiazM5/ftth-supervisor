@@ -871,6 +871,8 @@ return {createIcons:createIcons,icons:I};})();</script>
         }
         .hc-kpi b { display: block; font-size: 22px; font-weight: 800; line-height: 1.05; color: var(--c-texto); }
         .hc-kpi span { display: block; font-size: 11px; font-weight: 600; color: var(--c-texto-3); margin-top: 2px; white-space: nowrap; }
+        .hc-kpi-total { background: var(--c-texto); border-color: var(--c-texto); }
+        .hc-kpi-total b, .hc-kpi-total span { color: #fff; }
         .hc-kpi-aviso { border-color: var(--c-aviso-borde); background: var(--c-aviso-suave); }
         .hc-kpi-aviso b { color: var(--c-aviso); }
         .hc-alerta {
@@ -899,7 +901,7 @@ return {createIcons:createIcons,icons:I};})();</script>
         .hc-fecha { margin-left: auto; text-align: right; line-height: 1.15; white-space: nowrap; }
         .hc-fecha b { display: block; font-size: 12px; font-weight: 700; color: var(--c-texto-2); }
         .hc-fecha span { font-size: 11px; color: var(--c-texto-3); }
-        .hc-trabajo { margin-top: 6px; font-size: var(--t-etiqueta); font-weight: 600; color: var(--c-texto-2); }
+        .hc-trabajo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; font-size: var(--t-etiqueta); font-weight: 600; color: var(--c-texto-2); }
         .hc-motivo { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #f0fdfa; border-left: 3px solid #0f766e; }
         .hc-motivo span { display: block; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #0f766e; }
         .hc-motivo p { font-size: var(--t-cuerpo); font-weight: 700; color: var(--c-texto); line-height: 1.35; margin-top: 2px; }
@@ -909,8 +911,18 @@ return {createIcons:createIcons,icons:I};})();</script>
         .hc-dato > svg { margin-top: 1px; color: var(--c-texto-3); flex-shrink: 0; }
         .hc-dato > span { min-width: 0; flex: 1; line-height: 1.45; }
         .hc-rep { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: var(--r-chip); background: var(--c-aviso-suave); color: var(--c-aviso); border: 1px solid var(--c-aviso-borde); }
-        .hc-acciones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--c-borde); }
-        .hc-ficha { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--c-superficie-2); font-size: var(--t-meta); }
+        .hc-acciones { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
+        .hc-btn-mini {
+            position: relative; min-height: 36px; padding: 0 12px; border-radius: var(--r-chip); display: inline-flex; align-items: center; gap: 6px;
+            border: 1px solid var(--c-borde-control); background: var(--c-superficie); color: var(--c-texto-2); font-size: var(--t-etiqueta); font-weight: 600;
+        }
+        .hc-btn-mini::after { content: ''; position: absolute; inset: -4px 0; }
+        .hc-btn-mini:disabled { opacity: .45; }
+        .hc-btn-mini-on { background: var(--c-primario-suave); border-color: var(--c-primario-borde); color: var(--c-primario-fuerte); }
+        .hc-ficha { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--c-superficie-2); border: 1px solid var(--c-borde); font-size: var(--t-meta); }
+        .hc-ficha-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+        .hc-ficha-cab > span { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--c-texto-3); }
+        .hc-ficha dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 0; }
         .hc-ficha dt { font-size: 11px; font-weight: 700; color: var(--c-texto-3); }
         .hc-ficha dd { margin: 0; font-weight: 600; color: var(--c-texto); word-break: break-word; }
 
@@ -947,7 +959,7 @@ return {createIcons:createIcons,icons:I};})();</script>
         @media (max-width: 380px) {
             .hc-kpi b { font-size: 19px; }
             .hc-kpi span { font-size: 10.5px; white-space: normal; }
-            .hc-ficha { grid-template-columns: 1fr; }
+            .hc-ficha dl { grid-template-columns: 1fr; }
         }
     </style>
 </head>
@@ -5319,7 +5331,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-19 21:47';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-19 22:01';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -6208,7 +6220,14 @@ function ordenesDeHtmlPhx(html) {
         const d = datosPorTitulos(cols, celdas);
         d.de_phoenix = true;
         const texto = titulos.filter((t, j) => usar[j]).join('\t') + '\n' + celdas.filter((c, j) => usar[j]).map(c => c.join('\n')).join('\t');
-        return { d, texto };
+        // Todas las columnas tal como las titula Phoenix (también las que la app no usa): para "Ficha" del historial del cliente
+        const todo = titulos.map((t, j) => {
+            const td = tds[j];
+            if (!t || !td) return null;
+            const v = cols[j] === 'gps' ? gpsCeldaPhx(td) : lineasCeldaPhx(td).join(' · ');
+            return v ? [t, v] : null;
+        }).filter(Boolean);
+        return { d, texto, todo };
     }).filter(o => o.d.orden || o.d.ticket);
 }
 
@@ -17039,7 +17058,16 @@ function elegirTelefono(quien, lista) {
 const hc = { pedido: '', base: null, lista: [], ts: 0, total: 0, truncado: false, sel: new Set(), informe: false, abierta: new Set(), cargando: null, fotosPdf: false, nota: '' };
 const elHc = id => document.getElementById(id);
 const ordenHc = d => String((d && d.orden) || '').replace(/\D/g, '').replace(/^0+/, '');
-const esAveriaHc = d => /aver/i.test([d.proceso, d.trabajo, d.submotivo].join(' '));
+// Tipo de OT por producto / trabajo de Phoenix: avería, postventa, instalación u otro
+const TIPOS_HC = [['averia', 'avería', 'averías'], ['postventa', 'postventa', 'postventa'], ['instalacion', 'instalación', 'instalaciones'], ['otro', 'otra', 'otras']];
+function tipoHc(d) {
+    const t = [d.proceso, d.trabajo, d.submotivo].join(' ').toLowerCase();
+    if (/aver|falla|reclamo|incidencia/.test(t)) return 'averia';
+    if (/post\s*-?\s*venta|traslado|cambio|upgrade|downgrade|reubic|mesh|migraci|adicional|recojo|retiro|baja\b|deco|repetidor/.test(t)) return 'postventa';
+    if (/instal|\balta\b|nueva conex|conexi[oó]n nueva/.test(t)) return 'instalacion';
+    return 'otro';
+}
+const esAveriaHc = d => tipoHc(d) === 'averia';
 const finHc = d => /finaliz|cerrad|liquid/i.test(String(d.estado || ''));
 const fechaHc = d => fechaDe(d.fecha_estado) || fechaDe(d.fecha_visita) || fechaDe(d.fecha_solicitud);
 const MESES_HC = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'set', 'oct', 'nov', 'dic'];
@@ -17068,8 +17096,10 @@ function resumenHc(lista) {
     });
     const ticketRep = Object.entries(tickets).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
     const motivoRep = Object.entries(motivos).filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1]);
+    const porTipo = {};
+    lista.forEach(o => { const k = tipoHc(o.d); porTipo[k] = (porTipo[k] || 0) + 1; });
     return {
-        total: lista.length, av30: av.filter(o => dias(fechaHc(o.d)) <= 30).length, av90: av.filter(o => dias(fechaHc(o.d)) <= 90).length,
+        porTipo, total: lista.length, av30: av.filter(o => dias(fechaHc(o.d)) <= 30).length, av90: av.filter(o => dias(fechaHc(o.d)) <= 90).length,
         fin: lista.filter(o => finHc(o.d)).length, ticketRep, motivoRep, tickets, motivos,
         reincide: av.filter(o => dias(fechaHc(o.d)) <= 30).length >= 2 || ticketRep.length > 0
     };
@@ -17123,7 +17153,7 @@ async function traerHistorialCliente(fresco) {
             (s, intento, motivo, info) => cargando(textoColaPhx(s, intento, motivo, info)), corte));
         if (hc.pedido !== pedido) return;
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
-        const lista = ordenesDePaginasPhx(r.paginas).map(x => ({ d: x.d, texto: x.texto }));
+        const lista = ordenesDePaginasPhx(r.paginas).map(x => ({ d: x.d, texto: x.texto, todo: x.todo || null }));
         lista.sort((a, b) => (fechaHc(b.d) || 0) - (fechaHc(a.d) || 0));
         Object.assign(hc, { lista, total: r.total || lista.length, truncado: !!r.truncado, ts: Date.now() });
         MemDia.set('cli:' + pedido, 'cli', { lista, total: hc.total, truncado: hc.truncado });
@@ -17165,14 +17195,12 @@ function pintarHc() {
     const actual = ordenHc(hc.base);
     const alerta = [];
     if (r.ticketRep.length) alerta.push(`<b>${r.ticketRep[0][1]} OT del mismo ticket</b> <span class="tabular-nums">${esc(r.ticketRep[0][0])}</span>`);
-    if (r.av30 >= 2) alerta.push(`<b>${r.av30} averías en 30 días</b>`);
+    if (r.av30 >= 2) alerta.push(`<b>${r.av30} averías en 30 días</b>${r.av90 > r.av30 ? ` (${r.av90} en 90)` : ''}`);
     if (r.motivoRep.length) alerta.push(`Motivo repetido ${r.motivoRep[0][1]}×: ${esc(tituloNatural(r.motivoRep[0][0]))}`);
     cuerpo.innerHTML = `
-        <div class="hc-kpis">
-            <div class="hc-kpi"><b class="tabular-nums">${r.total}</b><span>OT</span></div>
-            <div class="hc-kpi ${r.av30 >= 2 ? 'hc-kpi-aviso' : ''}"><b class="tabular-nums">${r.av30}</b><span>averías 30 d</span></div>
-            <div class="hc-kpi"><b class="tabular-nums">${r.av90}</b><span>averías 90 d</span></div>
-            <div class="hc-kpi"><b class="tabular-nums">${r.fin}</b><span>finalizadas</span></div>
+        <div class="hc-kpis" style="grid-template-columns:repeat(${1 + TIPOS_HC.filter(([k]) => r.porTipo[k]).length},minmax(0,1fr))">
+            <div class="hc-kpi hc-kpi-total"><b class="tabular-nums">${r.total}</b><span>OT</span></div>
+            ${TIPOS_HC.filter(([k]) => r.porTipo[k]).map(([k, uno, varios]) => `<div class="hc-kpi hc-kpi-${k} ${k === 'averia' && r.av30 >= 2 ? 'hc-kpi-aviso' : ''}"><b class="tabular-nums">${r.porTipo[k]}</b><span>${r.porTipo[k] === 1 ? uno : varios}</span></div>`).join('')}
         </div>
         ${alerta.length ? `<div class="hc-alerta" role="note"><i data-lucide="repeat" class="w-4 h-4 shrink-0 mt-0.5"></i><p>${alerta.join(' · ')}</p></div>` : ''}
         <p id="hc-actual" class="hc-meta">${hc.truncado ? `⚠️ Phoenix tiene ${hc.total}; se muestran ${hc.lista.length} · ` : ''}${hc.ts ? `Consultado ${MemDia.hoy() === diaDeTs(hc.ts) ? 'hoy' : ''} ${horaMemDia(hc.ts)}` : ''}
@@ -17190,7 +17218,6 @@ function tarjetaHc(o, k, r, actual) {
     const repTicket = ticket && r.tickets[ticket] > 1, repMotivo = motivo && r.motivos[normMotivoHc(motivo)] > 1;
     const trabajo = tituloNatural(trabajoOrden(d) || d.proceso || '');
     const sel = hc.sel.has(orden), abierta = hc.abierta.has(orden);
-    const contrata = partnerDe(d.proveedor || '');
     return `<li class="hc-item ${esta ? 'hc-item-esta' : ''} ${hc.informe && sel ? 'hc-item-sel' : ''}" style="--hc-d:${Math.min(k, 8) * 40}ms">
         <span class="hc-punto ${est.pin}" aria-hidden="true"></span>
         <article class="hc-tarjeta">
@@ -17201,31 +17228,43 @@ function tarjetaHc(o, k, r, actual) {
                 ${esta ? '<span class="hc-esta">Esta OT</span>' : ''}
                 <span class="hc-fecha"><b>${esc(fechaCortaHc(f))}</b><span>${esc(haceHc(f))}</span></span>
             </div>
-            ${trabajo ? `<p class="hc-trabajo">${esc(trabajo)}</p>` : ''}
+            ${trabajo || repTicket ? `<p class="hc-trabajo">${esc(trabajo)}${repTicket ? ` <span class="hc-rep">${r.tickets[ticket]}× mismo ticket</span>` : ''}</p>` : ''}
             ${motivo ? `<div class="hc-motivo ${repMotivo ? 'hc-motivo-rep' : ''}"><span>Motivo de finalización${repMotivo ? ' · se repite' : ''}</span><p>${esc(tituloNatural(motivo))}</p></div>` : ''}
-            ${d.cuadrilla ? `<p class="hc-dato"><i data-lucide="users" class="w-3.5 h-3.5"></i><span>${esc(d.cuadrilla)}${contrata ? ` <span class="text-slate-500">· ${esc(contrata)}</span>` : ''}</span></p>` : ''}
-            <p class="hc-dato"><i data-lucide="ticket" class="w-3.5 h-3.5"></i><span><span class="tabular-nums">${esc(ticket || 'Sin ticket')}</span>${d.prioridad ? ` <span class="text-slate-500">· prioridad ${esc(String(d.prioridad).toLowerCase())}</span>` : ''}${repTicket ? ` <span class="hc-rep">${r.tickets[ticket]}× mismo ticket</span>` : ''}</span></p>
-            ${abierta ? fichaHc(d) : ''}
+            ${abierta ? fichaHc(o) : ''}
             <div class="hc-acciones">
-                <button type="button" onclick="abrirFotosPhoenix('${orden}')" class="hc-btn-sec" ${orden ? '' : 'disabled'}><i data-lucide="images" class="w-4 h-4"></i>Fotos</button>
-                <button type="button" onclick="alternarFichaHc('${orden}')" class="hc-btn-sec" aria-expanded="${abierta}"><i data-lucide="${abierta ? 'chevron-up' : 'file-text'}" class="w-4 h-4"></i>${abierta ? 'Ocultar' : 'Ficha'}</button>
+                <button type="button" onclick="abrirFotosPhoenix('${orden}')" class="hc-btn-mini" ${orden ? '' : 'disabled'}><i data-lucide="images" class="w-4 h-4"></i>Fotos</button>
+                <button type="button" onclick="alternarFichaHc('${orden}')" class="hc-btn-mini ${abierta ? 'hc-btn-mini-on' : ''}" aria-expanded="${abierta}"><i data-lucide="${abierta ? 'chevron-up' : 'file-text'}" class="w-4 h-4"></i>${abierta ? 'Ocultar ficha' : 'Ficha'}</button>
             </div>
         </article>
     </li>`;
 }
 
-function fichaHc(d) {
-    const fila = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '';
-    const g = String(d.gps || '').match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
-    const dir = tituloNatural(String(d.direccion || '').split('||')[0].trim());
-    return `<dl class="hc-ficha">
-        ${fila('Solicitud', esc(d.fecha_solicitud || ''))}${fila('Programada', esc(d.fecha_programada || ''))}
-        ${fila('Visita', esc(d.fecha_visita || ''))}${fila('Último cambio', esc(d.fecha_estado || ''))}
-        ${fila('Submotivo', esc(tituloNatural(d.submotivo || '')))}${fila('Producto', esc(tituloNatural(d.proceso || '')))}
-        ${fila('Dirección', esc([dir, d.distrito && tituloNatural(d.distrito)].filter(Boolean).join(' – ')))}
-        ${fila('Región', esc(tituloNatural(d.region || '')))}
-        ${g ? fila('Coordenadas', `<a href="https:\/\/maps.google.com/?q=${g[1]},${g[2]}" target="_blank" rel="noopener" class="hc-link tabular-nums">${g[1]}, ${g[2]}</a>`) : ''}
-    </dl>`;
+// Todos los datos que trae Phoenix de la OT, con los títulos de Phoenix (columnas de la grilla)
+const ETIQUETAS_HC = { orden: 'N°', estado: 'Estado OT', ticket: 'Código de seguimiento', pedido: 'Código de seguimiento cliente', dni_cliente: 'Número documento',
+    cliente: 'Cliente', tipo_cliente: 'Tipo de cliente', proveedor: 'Proveedor', cuadrilla: 'Cuadrilla', proceso: 'Producto', trabajo: 'Trabajo', submotivo: 'Submotivo',
+    motivo_fin: 'Motivo de finalización', gps: 'Georeferencia', prioridad: 'Prioridad', telefono: 'Móvil', direccion: 'Dirección', distrito: 'Distrito', region: 'Región',
+    fecha_solicitud: 'Fecha de solicitud', fecha_programada: 'Fecha programada', fecha_visita: 'Fecha de visita', fecha_estado: 'Fecha de estado' };
+function datosPhoenixHc(o) {
+    if (o.todo && o.todo.length) return o.todo;
+    // Guardado antes de esta versión: los datos leídos de la OT
+    return Object.keys(ETIQUETAS_HC).filter(k => o.d[k]).map(k => [ETIQUETAS_HC[k], String(o.d[k]).split('||')[0].trim()]);
+}
+function fichaHc(o) {
+    const orden = ordenHc(o.d);
+    const filas = datosPhoenixHc(o);
+    const g = String(o.d.gps || '').match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
+    return `<div class="hc-ficha">
+        <div class="hc-ficha-cab"><span>Datos de Phoenix · ${filas.length}</span>
+            <button type="button" onclick="copiarFichaHc('${orden}')" class="hc-btn-mini"><i data-lucide="copy" class="w-4 h-4"></i>Copiar</button></div>
+        <dl>${filas.map(([t, v]) => `<div><dt>${esc(t)}</dt><dd>${/georef|coorden/i.test(t) && g ? `<a href="https:\/\/maps.google.com/?q=${g[1]},${g[2]}" target="_blank" rel="noopener" class="hc-link tabular-nums">${esc(v)}</a>` : esc(v)}</dd></div>`).join('')}</dl>
+    </div>`;
+}
+function copiarFichaHc(orden) {
+    const o = hc.lista.find(x => ordenHc(x.d) === orden);
+    if (!o) return;
+    const t = [`*OT ${orden}*`].concat(datosPhoenixHc(o).map(([k, v]) => `*${k}:* ${v}`)).join('\n');
+    copiarAlPortapapeles(t);
+    mostrarToast('Datos de la OT ' + orden + ' copiados');
 }
 
 function alternarFichaHc(orden) {
@@ -17409,7 +17448,7 @@ async function pdfInformeHc() {
     finally { if (btn) btn.disabled = false; }
 }
 
-// Ventana de la plantilla: acceso al historial + íconos de llamada del cliente y del técnico
+// Ventana de la plantilla: acceso al historial (los íconos de llamada ya están en la tarjeta de la OT)
 function pintarClientePlantilla(d) {
     const caja = elHc('plantilla-cliente');
     if (!caja || !d) return;
@@ -17419,7 +17458,7 @@ function pintarClientePlantilla(d) {
             <span class="plc-ic"><i data-lucide="history" class="w-5 h-5"></i></span>
             <span class="min-w-0 flex-1 text-left"><b>Historial del cliente</b><span class="plc-sub">${ok ? `Pedido <span class="tabular-nums">${esc(pedido)}</span> · todas sus OT` : pedido ? 'Sin acceso a Phoenix' : 'La OT no trae código de pedido'}</span></span>
             <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400"></i>
-        </button>${telefonosOrdenHtml(d)}`;
+        </button>`;
     lucide.createIcons();
 }
 
