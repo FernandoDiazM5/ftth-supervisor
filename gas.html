@@ -827,11 +827,13 @@ return {createIcons:createIcons,icons:I};})();</script>
 
         /* Ventana */
         .hc-hoja {
-            width: 100%; max-height: 94vh; display: flex; flex-direction: column; overflow: hidden;
+            width: 100%; max-height: 94vh; max-height: calc(var(--hc-alto, 100dvh) - 12px); display: flex; flex-direction: column; overflow: hidden;
             background: var(--c-fondo); border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, .18);
             animation: hc-sube .3s cubic-bezier(.2,.8,.2,1);
         }
-        @media (min-width: 640px) { .hc-hoja { max-width: 560px; border-radius: 20px; max-height: 90vh; } }
+        @media (min-width: 640px) { .hc-hoja { max-width: 560px; border-radius: 20px; max-height: 90vh; max-height: calc(var(--hc-alto, 100dvh) - 48px); } }
+        /* La ventana ocupa solo lo que se ve (Android: sin pasar debajo de la barra del sistema ni del teclado): --hc-alto lo pone cliente.js */
+        #hc-modal { bottom: auto; height: var(--hc-alto, 100dvh); }
         @keyframes hc-sube { from { transform: translateY(16px); opacity: .6; } to { transform: none; opacity: 1; } }
         .hc-cab {
             display: flex; align-items: flex-start; gap: 8px; padding: 14px 12px 12px 16px;
@@ -854,6 +856,8 @@ return {createIcons:createIcons,icons:I};})();</script>
             max-height: 62vh; overflow-y: auto;
         }
         .hc-pie.hidden { display: none; }
+        /* La cabecera y el pie nunca se encogen: lo que no entra se desplaza dentro de la lista (antes el pie quedaba cortado) */
+        .hc-cab, .hc-pie { flex-shrink: 0; }
         .hc-pie > * { flex-shrink: 0; }
 
         /* Resumen */
@@ -1020,9 +1024,9 @@ return {createIcons:createIcons,icons:I};})();</script>
         .hci-wa { background: #059669; }
 
         /* Hoja del casco: celular de la cuadrilla (js/vistas/cliente.js) */
-        .casco-fondo { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, .5); display: flex; align-items: flex-end; justify-content: center; }
+        .casco-fondo { position: fixed; inset: 0; bottom: auto; height: var(--hc-alto, 100dvh); z-index: 70; background: rgba(15, 23, 42, .5); display: flex; align-items: flex-end; justify-content: center; }
         @media (min-width: 640px) { .casco-fondo { align-items: center; } }
-        .casco-hoja { width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; background: #fff; border-radius: 20px 20px 0 0; padding: 10px 16px max(20px, env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(15,23,42,.25); animation: hc-sube .28s cubic-bezier(.2,.8,.2,1); display: flex; flex-direction: column; }
+        .casco-hoja { width: 100%; max-width: 440px; max-height: 92vh; max-height: calc(var(--hc-alto, 100dvh) - 24px); overflow-y: auto; background: #fff; border-radius: 20px 20px 0 0; padding: 10px 16px max(20px, env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(15,23,42,.25); animation: hc-sube .28s cubic-bezier(.2,.8,.2,1); display: flex; flex-direction: column; }
         @media (min-width: 640px) { .casco-hoja { border-radius: 20px; } }
         .casco-asa { width: 40px; height: 4px; border-radius: 4px; background: var(--c-borde-control); margin: 0 auto 14px; }
         .casco-cab { display: flex; align-items: center; gap: 12px; }
@@ -5428,7 +5432,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-19 23:13';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-19 23:34';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -17149,6 +17153,7 @@ function abrirCasco(nom) {
     const d = cascoReg[nom];
     if (!d) return;
     const c = cascoTecnicoOrden(d);
+    ajustarAltoHc();
     cascoActual = { d, c, modo: c.estado === 'ok' ? 'ver' : 'editar' };
     pintarCasco();
 }
@@ -17312,6 +17317,7 @@ async function abrirHistorialCliente(dBase) {
     if (!puedeHistorialCliente()) { mostrarToast('No tienes acceso al Historial del cliente. Pídelo al administrador.'); return; }
     if (hc.pedido !== pedido) Object.assign(hc, { lista: [], ts: 0, sel: new Set(), abierta: new Set(), nota: '', fotosPdf: false });
     hc.pedido = pedido; hc.base = d; hc.paso = 'lista'; hc.fotosPdf = false;   // el PDF ya no lleva fotos (pedido de Fernando)
+    ajustarAltoHc();
     elHc('hc-modal').classList.remove('hidden');
     document.body.classList.add('overflow-hidden');
     pintarCabHc();
@@ -17324,6 +17330,15 @@ async function abrirHistorialCliente(dBase) {
     }
     traerHistorialCliente(false);
 }
+
+// Alto real visible (sin la barra del sistema de Android ni el teclado): las ventanas del historial y del casco no pasan de ahí,
+// así el pie con "Generar informe" siempre se ve. 100vh en Android puede ser más alto que lo visible.
+function ajustarAltoHc() {
+    const v = window.visualViewport, h = Math.round(v ? v.height : window.innerHeight);
+    if (h > 200) document.documentElement.style.setProperty('--hc-alto', h + 'px');
+}
+if (window.visualViewport) window.visualViewport.addEventListener('resize', ajustarAltoHc);
+window.addEventListener('resize', ajustarAltoHc);
 
 function cerrarHistorialCliente() {
     if (hc.cargando) hc.cargando.cancelado = true;
