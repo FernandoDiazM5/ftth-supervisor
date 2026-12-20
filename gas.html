@@ -4184,6 +4184,7 @@ const MODULOS_APP = [
     { id: 'estadisticas', nombre: 'Métricas' },
     { id: 'averias', nombre: 'Estudio de averías (datos de Phoenix del administrador)' },
     { id: 'zona', nombre: 'Zona a la redonda (órdenes, cuadrillas y finalizadas en un círculo)' },
+    { id: 'clientes', nombre: 'Historial del cliente (todas las OT de su pedido en Phoenix, informe)' },
     { id: 'asistente', nombre: 'Asistente de consulta' }
 ];
 
@@ -5427,7 +5428,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-19 22:54';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-19 23:13';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -17308,7 +17309,7 @@ async function abrirHistorialCliente(dBase) {
     const d = dBase || (typeof plantillaOrden !== 'undefined' && plantillaOrden ? plantillaOrden.d : null);
     const pedido = String((d && d.pedido) || '').replace(/\D/g, '');
     if (!/^\d{4,12}$/.test(pedido)) { mostrarToast('Esta OT no trae código de pedido del cliente'); return; }
-    if (typeof puedePhoenixRuta === 'function' && !puedePhoenixRuta()) { mostrarToast('No tienes acceso a Phoenix'); return; }
+    if (!puedeHistorialCliente()) { mostrarToast('No tienes acceso al Historial del cliente. Pídelo al administrador.'); return; }
     if (hc.pedido !== pedido) Object.assign(hc, { lista: [], ts: 0, sel: new Set(), abierta: new Set(), nota: '', fotosPdf: false });
     hc.pedido = pedido; hc.base = d; hc.paso = 'lista'; hc.fotosPdf = false;   // el PDF ya no lleva fotos (pedido de Fernando)
     elHc('hc-modal').classList.remove('hidden');
@@ -17348,7 +17349,7 @@ async function traerHistorialCliente(fresco) {
     pintarPieHc();
     try {
         const busq = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const r = await CacheStats.medir('cli', () => llamarPhoenixEnCola('phoenixBuscar', { filtros: { CodiSeguiClien: pedido }, estados: [], busq, fresco: !!fresco },
+        const r = await CacheStats.medir('cli', () => llamarPhoenixEnCola('clienteHistorial', { pedido, busq, fresco: !!fresco },
             (s, intento, motivo, info) => cargando(textoColaPhx(s, intento, motivo, info)), corte));
         if (hc.pedido !== pedido) return;
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
@@ -17444,7 +17445,7 @@ function tarjetaHc(o, k, actual) {
             ${ticket ? `<p class="hc-dato"><i data-lucide="ticket" class="w-3.5 h-3.5"></i><span class="tabular-nums">${esc(ticket)}</span></p>` : ''}
             ${abierta ? fichaHc(o) : ''}
             <div class="hc-acciones">
-                <button type="button" onclick="abrirFotosPhoenix('${orden}')" class="hc-btn-mini" ${orden ? '' : 'disabled'}><i data-lucide="images" class="w-4 h-4"></i>Fotos</button>
+                ${typeof puedePhoenixRuta !== 'function' || puedePhoenixRuta() ? `<button type="button" onclick="abrirFotosPhoenix('${orden}')" class="hc-btn-mini" ${orden ? '' : 'disabled'}><i data-lucide="images" class="w-4 h-4"></i>Fotos</button>` : ''}
                 <button type="button" onclick="alternarFichaHc('${orden}')" class="hc-btn-mini ${abierta ? 'hc-btn-mini-on' : ''}" aria-expanded="${abierta}"><i data-lucide="${abierta ? 'chevron-up' : 'file-text'}" class="w-4 h-4"></i>${abierta ? 'Ocultar' : 'Ficha'}</button>
             </div>
         </article>
@@ -17741,14 +17742,17 @@ function pintarClientePlantilla(d) {
     const caja = elHc('plantilla-cliente');
     if (!caja || !d) return;
     const pedido = String(d.pedido || '').replace(/\D/g, '');
-    const ok = /^\d{4,12}$/.test(pedido) && (typeof puedePhoenixRuta !== 'function' || puedePhoenixRuta());
+    if (!puedeHistorialCliente()) { caja.innerHTML = ''; return; }      // el administrador lo habilita por usuario (módulo 'clientes')
+    const ok = /^\d{4,12}$/.test(pedido);
     caja.innerHTML = `<button type="button" onclick="abrirHistorialCliente()" class="plc-btn" ${ok ? '' : 'disabled'}>
             <span class="plc-ic"><i data-lucide="history" class="w-5 h-5"></i></span>
-            <span class="min-w-0 flex-1 text-left"><b>Historial del cliente</b><span class="plc-sub">${ok ? `Pedido <span class="tabular-nums">${esc(pedido)}</span> · todas sus OT` : pedido ? 'Sin acceso a Phoenix' : 'La OT no trae código de pedido'}</span></span>
+            <span class="min-w-0 flex-1 text-left"><b>Historial del cliente</b><span class="plc-sub">${ok ? `Pedido <span class="tabular-nums">${esc(pedido)}</span> · todas sus OT` : 'La OT no trae código de pedido'}</span></span>
             <i data-lucide="chevron-right" class="w-5 h-5 text-slate-400"></i>
         </button>`;
     lucide.createIcons();
 }
+// Historial del cliente: módulo propio que el administrador habilita por usuario (Ajustes › Usuarios)
+const puedeHistorialCliente = () => typeof moduloPermitido !== 'function' || moduloPermitido('clientes');
 
 
 // vistas/averias.js — Estudio de averías: informe del día (causa raíz, responsable, trabajo previo), tendencia y configuración.
