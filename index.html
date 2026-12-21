@@ -3002,6 +3002,30 @@ function descargarCSV(nombre, cabeceras, filas) {
     URL.revokeObjectURL(url);
 }
 
+// El fondo deja de desplazarse SOLO mientras una ventana está abierta de verdad. Se decide mirando qué está abierto
+// (no se lleva la cuenta de quién lo puso), y se revisa solo cada vez que una ventana aparece o se esconde: así ningún
+// camino (cerrar la plantilla, el botón atrás, cambiar de pantalla) deja la página trabada sin poder bajar.
+const VENTANAS_BLOQUEAN = ['hc-modal', 'detalle-modal', 'sgs-previa-modal'];
+function ventanaBloqueaAbierta() {
+    return VENTANAS_BLOQUEAN.some(id => { const m = document.getElementById(id); return !!m && !m.classList.contains('hidden'); });
+}
+function revisarBloqueoScroll() {
+    if (document.body) document.body.classList.toggle('overflow-hidden', ventanaBloqueaAbierta());
+    vigilarBloqueoScroll();
+}
+let bloqueoVigilado = false;
+function vigilarBloqueoScroll() {
+    if (bloqueoVigilado || !document.body || typeof MutationObserver === 'undefined') return;
+    bloqueoVigilado = true;
+    const revisar = () => document.body.classList.toggle('overflow-hidden', ventanaBloqueaAbierta());
+    const obs = new MutationObserver(revisar);
+    obs.observe(document.body, { childList: true });          // la vista previa de SGS se agrega y se quita del body
+    VENTANAS_BLOQUEAN.forEach(id => { const m = document.getElementById(id); if (m) obs.observe(m, { attributes: true, attributeFilter: ['class'] }); });
+    revisar();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', vigilarBloqueoScroll);
+else vigilarBloqueoScroll();
+
 // Aviso breve. El mismo mensaje seguido no se repite; uno nuevo reinicia el tiempo (no lo corta el anterior)
 let toastTimer = null, toastUltimo = { msg: '', t: 0 };
 function mostrarToast(msg) {
@@ -4687,6 +4711,7 @@ function irA(pantalla) {
     if (pantalla === 'nueva' && pantallaActual && pantallaActual !== 'nueva' && typeof resultadoEnPantalla === 'function' && resultadoEnPantalla()) nuevaInspeccion(true);
     // Se muestra al instante (quien llama puede seguir trabajando en la pantalla) y luego se anota la dirección
     mostrarPantalla(pantalla);
+    revisarBloqueoScroll();          // por si una ventana cerrada por el camino dejó el fondo bloqueado
     if (location.hash !== '#/' + pantalla) location.hash = '#/' + pantalla;
 }
 // Compatibilidad: el resto de la app sigue llamando switchTab('...')
@@ -5442,7 +5467,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-19 23:34';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-21 10:33';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -9950,7 +9975,7 @@ const ETIQUETAS_SGS = [['numero_orden', 'N.º de orden'], ['ticket_codigo', 'Tic
     ['brevete_poseedor', 'Brevete'], ['unidad_tipo', 'Vehículo'], ['unidad_placa', 'Placa'], ['unidad_estado_conservacion', 'Estado del vehículo'],
     ['latitud', 'Latitud'], ['longitud', 'Longitud'], ['observacion_servicio', 'Observación'], ['cliente_nombre', 'Cliente'], ['cliente_dni', 'DNI cliente']];
 
-function cerrarVistaPreviaSgs() { const m = elS('sgs-previa-modal'); if (m) m.remove(); document.body.classList.remove('overflow-hidden'); }
+function cerrarVistaPreviaSgs() { const m = elS('sgs-previa-modal'); if (m) m.remove(); revisarBloqueoScroll(); }
 // opc.supervision_id: "Cerrar ahora" de una supervisión ya guardada (se arma en el servidor con la hoja y Drive)
 async function abrirVistaPreviaSgs(opc = {}) {
     cerrarVistaPreviaSgs();
@@ -9974,7 +9999,7 @@ async function abrirVistaPreviaSgs(opc = {}) {
                 <button type="button" onclick="guardarSoloAppSgs()" class="h-11 rounded-xl border border-slate-300 text-sm font-bold text-slate-700">Guardar solo en la app</button>
             </div>`}</div></div>`;
     document.body.appendChild(m);
-    document.body.classList.add('overflow-hidden');
+    revisarBloqueoScroll();
     previaSgsActual = { fuente, firma: '', verificada: false, supervision_id: guardada, opciones: { actualizar: !!opc.actualizar, usar_abierta: opc.usar_abierta || '' } };
     let r = null;
     if (navigator.onLine && apiConfigurada()) {
@@ -10787,7 +10812,7 @@ function abrirDetalle(id, volverA = '') {
             </div>
         </div>`;
     document.getElementById('detalle-modal').classList.remove('hidden');
-    document.body.classList.add('overflow-hidden');
+    revisarBloqueoScroll();
     lucide.createIcons();
     if (gps) dibujarTeselas(Number(gps[1]), Number(gps[2]), 16, 'detalle-teselas');
     fotos.forEach((f, k) => { if (!f.data && f.id) cargarFotoDrive(f.id, `fd-${s.id}-${k}`); });
@@ -10797,7 +10822,7 @@ function cerrarDetalle() {
     if (!navegandoVistas) pilaVistas = [];
     detalleActual = null;
     document.getElementById('detalle-modal').classList.add('hidden');
-    document.body.classList.remove('overflow-hidden');
+    revisarBloqueoScroll();
 }
 
 function toggleSubsanado(id) {
@@ -17329,7 +17354,7 @@ async function abrirHistorialCliente(dBase) {
     hc.pedido = pedido; hc.base = d; hc.paso = 'lista'; hc.fotosPdf = false;   // el PDF ya no lleva fotos (pedido de Fernando)
     ajustarAltoHc();
     elHc('hc-modal').classList.remove('hidden');
-    document.body.classList.add('overflow-hidden');
+    revisarBloqueoScroll();
     pintarCabHc();
     const g = await MemDia.get('cli:' + pedido).catch(() => null);
     if (g && g.val && Array.isArray(g.val.lista)) {
@@ -17353,7 +17378,7 @@ window.addEventListener('resize', ajustarAltoHc);
 function cerrarHistorialCliente() {
     if (hc.cargando) hc.cargando.cancelado = true;
     elHc('hc-modal').classList.add('hidden');
-    if (elHc('plantilla-modal') && elHc('plantilla-modal').classList.contains('hidden')) document.body.classList.remove('overflow-hidden');
+    revisarBloqueoScroll();
 }
 
 async function traerHistorialCliente(fresco) {
