@@ -5841,7 +5841,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-23 13:20';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-23 14:33';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -13838,8 +13838,9 @@ function recuperarRuta() {
     const g = rutaGuardada;
     rutaGuardada = null;
     pintarRecuperarRuta();
-    if (g.ordenes && g.info) { rutaUltimoTexto = g.texto; return armarRuta(g.ordenes, g.info); }
-    return procesarRuta(g.texto, g.en);        // guardada con el formato anterior: solo texto
+    if (g.ordenes && g.info && (g.info.fuente === 'phoenix' || g.info.manual)) { rutaUltimoTexto = g.texto; return armarRuta(g.ordenes, g.info); }
+    // Guardada por una versión anterior, que no anotaba el origen: no se dice "Pegadas" y ↻ usa los filtros del formulario
+    return procesarRuta(g.texto || g.ordenes.map(o => o.texto).join('\n'), g.en);
 }
 
 // Botón "Borrar": solo se activa si hay texto en el cuadro
@@ -13933,7 +13934,7 @@ function pintarResumenRuta() {
     const c = elR('ruta-cuenta'); if (c) c.textContent = n ? `(${typeof visiblesRuta === 'function' ? visiblesRuta().length : n})` : '';
 }
 
-// ↻ Actualizar: vuelve a consultar Phoenix con la misma búsqueda; si las órdenes son pegadas, consulta cada OT por su número
+// ↻ Actualizar: vuelve a consultar Phoenix con la misma búsqueda (una sola consulta: queda solo lo que cumple el filtro ahora)
 let actualizandoRutaPhx = false;     // ↻ conserva Partner / Motivo elegidos; una búsqueda nueva los quita
 async function actualizarRuta() {
     const b = elR('ruta-actualizar'), ic = b && b.querySelector('svg, i');
@@ -13941,13 +13942,12 @@ async function actualizarRuta() {
     if (ic) ic.classList.add('girador');
     try {
         if (!navigator.onLine && rutaOrdenes.length) { mostrarToast(`Sin conexión: los estados son de las ${rutaInfo.hora}`); return; }
-        if (rutaInfo.fuente === 'phoenix' && typeof buscarEnPhoenix === 'function') {
+        if ((rutaInfo.fuente === 'phoenix' || (rutaOrdenes.length && !rutaInfo.manual && puedePhoenixRuta())) && typeof buscarEnPhoenix === 'function') {
             actualizandoRutaPhx = true;
             try { return await buscarEnPhoenix(); } finally { actualizandoRutaPhx = false; }
         }
         if (!rutaOrdenes.length) return await procesarRuta(rutaUltimoTexto || undefined);
-        if (puedePhoenixRuta()) return await actualizarPegadasRuta();
-        mostrarToast(`Son órdenes pegadas: su estado es de las ${rutaInfo.hora}. Cópialas otra vez de Phoenix para actualizarlo`);
+        mostrarToast(`Son órdenes pegadas: su estado es de las ${rutaInfo.hora}. ${puedePhoenixRuta() ? 'Toca el lápiz para buscar en Phoenix con filtros' : 'Cópialas otra vez de Phoenix para actualizarlo'}`);
         return await armarRuta(rutaOrdenes, rutaInfo);      // recalcula ubicación e historial, con la hora real de los datos
     } finally { if (b) b.disabled = false; if (ic) ic.classList.remove('girador'); }
 }
@@ -13972,38 +13972,6 @@ function ponerEnRuta(nuevas) {
     });
     if (tocadas) { guardarRutaActual(); renderRuta(); }
     return cambios;
-}
-
-// ↻ con órdenes pegadas: una consulta puntual a Phoenix por OT. Las cerradas antes de hoy ya no cambian y no se piden.
-const RUTA_MAX_PEGADAS = 40;
-async function actualizarPegadasRuta() {
-    if (phxOcupado) return;
-    const faltan = rutaOrdenes.filter(o => /^\d{5,10}$/.test(String(o.d.orden || '').trim()) && !otCerradaAntesDeHoy(o.d));
-    const pedir = faltan.slice(0, RUTA_MAX_PEGADAS).map(o => String(o.d.orden).trim());
-    if (!pedir.length) { mostrarToast('Estas órdenes ya estaban cerradas: no hay estados por actualizar'); return; }
-    const corte = { cancelado: false }, nuevas = [], ruta = rutaOrdenes;
-    let error = '';
-    ocupadoPhoenix(true);
-    mostrarCarga('Actualizando desde Phoenix…', `0 de ${pedir.length} OT`, { alCancelar: () => { corte.cancelado = true; } });
-    try {
-        for (let k = 0; k < pedir.length; k++) {
-            const avance = `OT ${pedir[k]} · ${k + 1} de ${pedir.length}`;
-            actualizarCarga('Actualizando desde Phoenix…', avance);
-            const busq = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-            const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros: { OrdenId: pedir[k] }, estados: [], busq, fresco: true },
-                (s, intento, motivo, info) => actualizarCarga('Phoenix ocupado…', avance + ' · ' + textoColaPhx(s, intento, motivo, info)), corte);
-            if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
-            const o = ordenesDePaginasPhx(r.paginas).find(x => String(x.d.orden) === pedir[k]);
-            if (o) nuevas.push(o);
-        }
-    } catch (e) { error = e && e.cancelado ? 'cancelado' : textoErrorPhx((e && e.message) || e); }
-    finally { ocultarCarga(true); ocupadoPhoenix(false); }
-    if (rutaOrdenes !== ruta) return;                        // mientras tanto se cargó otra ruta
-    const completo = nuevas.length === faltan.length;
-    if (completo) { rutaInfo.en = Date.now(); rutaInfo.hora = horaRuta(rutaInfo.en); }      // si faltó alguna, queda la hora anterior
-    const cambios = ponerEnRuta(nuevas);
-    const txt = cambios.length === 1 ? `OT ${cambios[0].orden}: ahora ${cambios[0].estado || '—'}` : cambios.length ? `${cambios.length} OT cambiaron de estado` : 'Sin cambios de estado';
-    mostrarToast(completo ? txt : `Se actualizaron ${nuevas.length} de ${faltan.length} OT · ${txt}${error && error !== 'cancelado' ? ' · ' + error : ''}`);
 }
 
 // Mapa | Lista (en pantallas grandes se ven los dos)
@@ -14125,7 +14093,7 @@ async function procesarRuta(textoDado, en) {
     guardarTextoRuta(raw);
     rutaGuardada = null;
     if (delCuadro) { caja.value = ''; actualizarBorrarRuta(); reiniciarFiltrosRuta(); }
-    return armarRuta(bloques.map(texto => ({ d: leerFilaPhoenix(texto) || {}, texto })), { fuente: 'pegar', detalle: 'Pegadas de Phoenix', en });
+    return armarRuta(bloques.map(texto => ({ d: leerFilaPhoenix(texto) || {}, texto })), { fuente: 'pegar', manual: delCuadro, detalle: delCuadro ? 'Pegadas de Phoenix' : 'Última búsqueda', en });
 }
 
 // Arma la ruta con órdenes ya leídas [{ d, texto }]: las pegadas (procesarRuta) o las traídas de Phoenix (buscarEnPhoenix)
@@ -17463,11 +17431,13 @@ async function buscarEnPhoenix() {
     if (!navigator.onLine) { estadoPhoenix('Sin conexión: Phoenix necesita internet', 'error'); return; }
     // ↻ repite la búsqueda que trajo esta ruta (guardada con ella), aunque la app se haya recargado o el formulario haya cambiado
     const previa = actualizandoRutaPhx && rutaInfo.consulta ? rutaInfo.consulta : null;
-    if (!previa && !phxCombos && !(await cargarCombosPhoenix(false))) return;
+    // Si ↻ no puede buscar (faltan filtros o listas), se abre el formulario para que se vea por qué
+    const abrirFormulario = () => { if (actualizandoRutaPhx) { modoEntradaRuta('phoenix'); plegarEntradaRuta(false); } };
+    if (!previa && !phxCombos && !(await cargarCombosPhoenix(false))) { abrirFormulario(); return; }
     const { filtros, estados, avisos } = previa ? { filtros: previa.filtros, estados: previa.estados, avisos: [] } : leerFiltrosPhoenix();
     const nombresEstado = previa ? previa.nombres : phxSel.estado.map(s => s.text);
     const lugarBusqueda = previa ? previa.lugar : (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || '';
-    if (avisos.length) { estadoPhoenix(esc(avisos.join(' · ')), 'error'); return; }
+    if (avisos.length) { abrirFormulario(); estadoPhoenix(esc(avisos.join(' · ')), 'error'); return; }
     if (!previa) guardarFiltrosPhoenix();
     ocupadoPhoenix(true);
     clearInterval(phxTimerPausa);
@@ -17515,6 +17485,7 @@ async function buscarEnPhoenix() {
         const fechas = filtros.fechaEstaDesde ? filtros.fechaEstaDesde + (filtros.fechaEstaHasta && filtros.fechaEstaHasta !== filtros.fechaEstaDesde ? '–' + filtros.fechaEstaHasta : '') : '';
         const lugar = puntualR ? '' : lugarBusqueda;
         if (!lista.length) {
+            if (actualizandoRutaPhx && !r.total) limpiarRuta();      // ya ninguna cumple el filtro: no se dejan las anteriores
             mostrarAviso();
             if (r.total) { estadoPhoenix(`Phoenix dijo ${r.total} pero no se pudo leer la tabla (¿cambió la página?). Usa "Pegar".`, 'error'); return; }
             if (puntualR) {
