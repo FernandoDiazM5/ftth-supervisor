@@ -5831,7 +5831,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-22 22:13';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-23 13:20';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -13801,11 +13801,18 @@ function separarOrdenesPhoenix(raw) {
 // Texto de la ruta actual (pegado o traído de Phoenix): sirve para ↻ Actualizar y para recuperarla si se recarga la app.
 // El cuadro "Pegar" no lo muestra: queda limpio para pegar otra tanda.
 let rutaUltimoTexto = '';
-let rutaGuardada = null;       // ruta de HOY guardada en el celular: { texto, en, n } → botón "Recuperar"
+let rutaGuardada = null;       // ruta de HOY guardada en el celular: { texto, en, n, info, ordenes } → botón "Recuperar"
 function guardarTextoRuta(texto) {
     rutaUltimoTexto = texto || '';
     if (DB.db) DB.set('rutaTexto', texto ? { texto, en: Date.now() } : '').catch(() => {});
 }
+// Guarda la ruta con su origen (Phoenix o pegada), su consulta y la hora REAL de los datos. Antes solo se guardaba el
+// texto: al recargar, lo traído de Phoenix volvía como "Pegadas", con la hora de la recarga, y ↻ ya no iba a Phoenix.
+function guardarRutaActual() {
+    if (!DB.db || !rutaOrdenes.length) return;
+    DB.set('rutaTexto', { texto: rutaUltimoTexto, en: rutaInfo.en, info: rutaInfo, ordenes: rutaOrdenes.map(o => ({ d: o.d, texto: o.texto })) }).catch(() => {});
+}
+const horaRuta = ts => { const h = new Date(ts); return `${String(h.getHours()).padStart(2, '0')}:${String(h.getMinutes()).padStart(2, '0')}`; };
 function pintarRecuperarRuta() {
     const b = document.getElementById('ruta-recuperar');
     if (!b) return;
@@ -13818,10 +13825,11 @@ function pintarRecuperarRuta() {
 }
 function recuperarRuta() {
     if (!rutaGuardada) return;
-    const t = rutaGuardada.texto;
+    const g = rutaGuardada;
     rutaGuardada = null;
     pintarRecuperarRuta();
-    procesarRuta(t);
+    if (g.ordenes && g.info) { rutaUltimoTexto = g.texto; return armarRuta(g.ordenes, g.info); }
+    return procesarRuta(g.texto, g.en);        // guardada con el formato anterior: solo texto
 }
 
 // Botón "Borrar": solo se activa si hay texto en el cuadro
@@ -13915,19 +13923,77 @@ function pintarResumenRuta() {
     const c = elR('ruta-cuenta'); if (c) c.textContent = n ? `(${typeof visiblesRuta === 'function' ? visiblesRuta().length : n})` : '';
 }
 
-// ↻ Actualizar: vuelve a consultar Phoenix con los mismos filtros, o a leer lo pegado
+// ↻ Actualizar: vuelve a consultar Phoenix con la misma búsqueda; si las órdenes son pegadas, consulta cada OT por su número
 let actualizandoRutaPhx = false;     // ↻ conserva Partner / Motivo elegidos; una búsqueda nueva los quita
 async function actualizarRuta() {
     const b = elR('ruta-actualizar'), ic = b && b.querySelector('svg, i');
     if (b) { if (b.disabled) return; b.disabled = true; }
     if (ic) ic.classList.add('girador');
     try {
+        if (!navigator.onLine && rutaOrdenes.length) { mostrarToast(`Sin conexión: los estados son de las ${rutaInfo.hora}`); return; }
         if (rutaInfo.fuente === 'phoenix' && typeof buscarEnPhoenix === 'function') {
             actualizandoRutaPhx = true;
             try { return await buscarEnPhoenix(); } finally { actualizandoRutaPhx = false; }
         }
-        return await procesarRuta(rutaUltimoTexto || undefined);
+        if (!rutaOrdenes.length) return await procesarRuta(rutaUltimoTexto || undefined);
+        if (puedePhoenixRuta()) return await actualizarPegadasRuta();
+        mostrarToast(`Son órdenes pegadas: su estado es de las ${rutaInfo.hora}. Cópialas otra vez de Phoenix para actualizarlo`);
+        return await armarRuta(rutaOrdenes, rutaInfo);      // recalcula ubicación e historial, con la hora real de los datos
     } finally { if (b) b.disabled = false; if (ic) ic.classList.remove('girador'); }
+}
+
+// Pone en la ruta los datos nuevos de Phoenix [{ d, texto }] de las OT que ya están en ella. Devuelve las que cambiaron de estado.
+function ponerEnRuta(nuevas) {
+    const cambios = [];
+    let tocadas = 0;
+    (nuevas || []).forEach(n => {
+        const num = String((n.d && n.d.orden) || '').trim();
+        const o = num && rutaOrdenes.find(x => String(x.d.orden || '').trim() === num);
+        if (!o) return;
+        const d = Object.assign({}, n.d);
+        if (!d.gps && o.d.gps) d.gps = o.d.gps;
+        if (typeof distritoDeOrden === 'function') d.distrito = distritoDeOrden(d);
+        if (String(o.d.estado || '') !== String(d.estado || '')) cambios.push(d);
+        const g = String(d.gps || '').match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
+        Object.assign(o, { d, texto: n.texto || o.texto, lat: g ? Number(g[1]) : null, lon: g ? Number(g[2]) : null, fechaEstado: fechaDe(d.fecha_estado) });
+        o.ant = antecedentesRuta(d);
+        o.dist = rutaYo && o.lat !== null ? distanciaMetros(rutaYo.lat, rutaYo.lon, o.lat, o.lon) : null;
+        tocadas++;
+    });
+    if (tocadas) { guardarRutaActual(); renderRuta(); }
+    return cambios;
+}
+
+// ↻ con órdenes pegadas: una consulta puntual a Phoenix por OT. Las cerradas antes de hoy ya no cambian y no se piden.
+const RUTA_MAX_PEGADAS = 40;
+async function actualizarPegadasRuta() {
+    if (phxOcupado) return;
+    const faltan = rutaOrdenes.filter(o => /^\d{5,10}$/.test(String(o.d.orden || '').trim()) && !otCerradaAntesDeHoy(o.d));
+    const pedir = faltan.slice(0, RUTA_MAX_PEGADAS).map(o => String(o.d.orden).trim());
+    if (!pedir.length) { mostrarToast('Estas órdenes ya estaban cerradas: no hay estados por actualizar'); return; }
+    const corte = { cancelado: false }, nuevas = [], ruta = rutaOrdenes;
+    let error = '';
+    ocupadoPhoenix(true);
+    mostrarCarga('Actualizando desde Phoenix…', `0 de ${pedir.length} OT`, { alCancelar: () => { corte.cancelado = true; } });
+    try {
+        for (let k = 0; k < pedir.length; k++) {
+            const avance = `OT ${pedir[k]} · ${k + 1} de ${pedir.length}`;
+            actualizarCarga('Actualizando desde Phoenix…', avance);
+            const busq = 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+            const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros: { OrdenId: pedir[k] }, estados: [], busq, fresco: true },
+                (s, intento, motivo, info) => actualizarCarga('Phoenix ocupado…', avance + ' · ' + textoColaPhx(s, intento, motivo, info)), corte);
+            if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
+            const o = ordenesDePaginasPhx(r.paginas).find(x => String(x.d.orden) === pedir[k]);
+            if (o) nuevas.push(o);
+        }
+    } catch (e) { error = e && e.cancelado ? 'cancelado' : textoErrorPhx((e && e.message) || e); }
+    finally { ocultarCarga(true); ocupadoPhoenix(false); }
+    if (rutaOrdenes !== ruta) return;                        // mientras tanto se cargó otra ruta
+    const completo = nuevas.length === faltan.length;
+    if (completo) { rutaInfo.en = Date.now(); rutaInfo.hora = horaRuta(rutaInfo.en); }      // si faltó alguna, queda la hora anterior
+    const cambios = ponerEnRuta(nuevas);
+    const txt = cambios.length === 1 ? `OT ${cambios[0].orden}: ahora ${cambios[0].estado || '—'}` : cambios.length ? `${cambios.length} OT cambiaron de estado` : 'Sin cambios de estado';
+    mostrarToast(completo ? txt : `Se actualizaron ${nuevas.length} de ${faltan.length} OT · ${txt}${error && error !== 'cancelado' ? ' · ' + error : ''}`);
 }
 
 // Mapa | Lista (en pantallas grandes se ven los dos)
@@ -14040,30 +14106,31 @@ function accionesRutaHtml(o, i, grande) {
 
 // Lee las órdenes del cuadro "Pegar" (o de un texto dado: ↻ Actualizar, Recuperar) y arma la ruta.
 // Si se leyeron bien, el cuadro se vacía (así lo próximo que pegues no se mezcla con lo anterior).
-async function procesarRuta(textoDado) {
+async function procesarRuta(textoDado, en) {
     const caja = document.getElementById('ruta-input');
     const delCuadro = typeof textoDado !== 'string';
     const raw = delCuadro ? caja.value : textoDado;
     const bloques = separarOrdenesPhoenix(raw);
     if (!bloques.length) { mostrarToast('No se reconocieron órdenes de Phoenix en el texto'); return; }
-    const deApi = rutaInfo.fuente === 'phoenix' && raw === rutaUltimoTexto;   // ↻ de una ruta traída de Phoenix sin señal
     guardarTextoRuta(raw);
     rutaGuardada = null;
     if (delCuadro) { caja.value = ''; actualizarBorrarRuta(); reiniciarFiltrosRuta(); }
-    return armarRuta(bloques.map(texto => ({ d: leerFilaPhoenix(texto) || {}, texto })), deApi ? rutaInfo : { fuente: 'pegar', detalle: 'Pegadas de Phoenix' });
+    return armarRuta(bloques.map(texto => ({ d: leerFilaPhoenix(texto) || {}, texto })), { fuente: 'pegar', detalle: 'Pegadas de Phoenix', en });
 }
 
 // Arma la ruta con órdenes ya leídas [{ d, texto }]: las pegadas (procesarRuta) o las traídas de Phoenix (buscarEnPhoenix)
 async function armarRuta(lista, info) {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // cierra el teclado
     rutaInfo = Object.assign({}, info || { fuente: 'pegar', detalle: '' });
-    if (!rutaInfo.hora) { const h = new Date(); rutaInfo.hora = `${String(h.getHours()).padStart(2, '0')}:${String(h.getMinutes()).padStart(2, '0')}`; }
+    if (!rutaInfo.en) rutaInfo.en = Date.now();              // cuándo se trajeron los datos (no cuándo se abrió la app)
+    rutaInfo.hora = horaRuta(rutaInfo.en);
     cerrarFichaPin();
     rutaOrdenes = lista.map(({ d, texto }) => {
         if (typeof distritoDeOrden === 'function') d.distrito = distritoDeOrden(d);
         const g = String(d.gps || '').match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
         return { d, texto, lat: g ? Number(g[1]) : null, lon: g ? Number(g[2]) : null, dist: null, fechaEstado: fechaDe(d.fecha_estado) };
     });
+    guardarRutaActual();
     plegarEntradaRuta(true);
     pintarResumenRuta();
     const estado = document.getElementById('ruta-estado');
@@ -14292,7 +14359,7 @@ function renderRuta() {
                         ${partnerRuta(o) ? chipRuta(esc(partnerRuta(o)), 'bg-slate-100 text-slate-700') : ''}
                     </div>
                     ${lineaTrabajoRuta(d)}
-                    ${d.cuadrilla ? `<p class="flex items-start gap-1.5 text-xs font-semibold text-slate-800 mt-1 leading-snug">${icR('users', 'w-3.5 h-3.5 mt-px text-slate-500')}<span class="min-w-0">${esc(d.cuadrilla)}</span></p>` : ''}
+                    ${d.cuadrilla ? `<div class="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mt-1 leading-snug">${icR('users', 'w-3.5 h-3.5 text-slate-500')}<span class="min-w-0 flex-1">${esc(d.cuadrilla)}</span>${botonTelegramTecnico(d)}</div>` : ''}
                     ${lugar ? `<p class="flex items-center gap-1.5 text-xs text-slate-600 mt-0.5">${icR('map-pin', 'w-3.5 h-3.5 text-slate-400')}<span class="truncate">${esc(lugar)}</span></p>` : ''}
                     ${o.ant && o.ant.motivos.length ? `<div class="flex flex-wrap gap-1 pt-1.5">${o.ant.motivos.map(m => `<span class="text-xs font-semibold px-1.5 py-0.5 rounded-md ${m.tipo === 'sube' ? 'bg-amber-100 text-amber-900' : m.tipo === 'baja' ? 'bg-slate-200 text-slate-700' : 'bg-emerald-50 text-emerald-800'}">${esc(m.texto)}</span>`).join('')}</div>` : ''}
                 </div>
@@ -14442,7 +14509,7 @@ function pintarFichaPin() {
                         ${supervisadaRuta(o) ? chipRuta('ya supervisada', 'bg-slate-200 text-slate-700', 'circle-check') : ''}
                     </div>
                     ${lineaTrabajoRuta(d)}
-                    ${d.cuadrilla ? `<p class="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mt-1">${icR('users', 'w-3.5 h-3.5 text-slate-500')}<span class="truncate">${esc(d.cuadrilla)}</span></p>` : ''}
+                    ${d.cuadrilla ? `<div class="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mt-1">${icR('users', 'w-3.5 h-3.5 text-slate-500')}<span class="min-w-0 flex-1 truncate">${esc(d.cuadrilla)}</span>${botonTelegramTecnico(d)}</div>` : ''}
                     ${lugar ? `<p class="flex items-center gap-1.5 text-xs text-slate-600 mt-0.5">${icR('map-pin', 'w-3.5 h-3.5 text-slate-400')}<span class="truncate">${esc(lugar)}</span></p>` : ''}
                     ${o.lat !== null && typeof abrirZonaOrden === 'function' && pantallaPermitida('zona') ? `<button type="button" onclick="abrirZonaOrden(${i})" class="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-700 py-1">${icR('radar', 'w-3.5 h-3.5')}Ver zona alrededor</button>` : ''}
                 </div>
@@ -14526,9 +14593,9 @@ function limpiarRuta() {
 async function cargarRutaGuardada() {
     const g = DB.db ? await DB.get('rutaTexto').catch(() => '') : '';
     rutaGuardada = null;
-    if (g && typeof g === 'object' && g.texto && new Date(g.en).toDateString() === new Date().toDateString()) {
-        const n = separarOrdenesPhoenix(g.texto).length;
-        if (n) rutaGuardada = { texto: g.texto, en: g.en, n };
+    if (g && typeof g === 'object' && (g.texto || g.ordenes) && new Date(g.en).toDateString() === new Date().toDateString()) {
+        const n = g.ordenes && g.info ? g.ordenes.length : separarOrdenesPhoenix(g.texto).length;
+        if (n) rutaGuardada = { texto: g.texto, en: g.en, n, info: g.info, ordenes: g.ordenes };
     } else if (g && DB.db) DB.set('rutaTexto', '').catch(() => {});
     actualizarBorrarRuta();
     // Al recargar la app la búsqueda de hoy vuelve sola (antes había que tocar "Recuperar")
@@ -17384,10 +17451,14 @@ function limpiarFiltrosPhoenix() {
 async function buscarEnPhoenix() {
     if (phxOcupado) return;
     if (!navigator.onLine) { estadoPhoenix('Sin conexión: Phoenix necesita internet', 'error'); return; }
-    if (!phxCombos && !(await cargarCombosPhoenix(false))) return;
-    const { filtros, estados, avisos } = leerFiltrosPhoenix();
+    // ↻ repite la búsqueda que trajo esta ruta (guardada con ella), aunque la app se haya recargado o el formulario haya cambiado
+    const previa = actualizandoRutaPhx && rutaInfo.consulta ? rutaInfo.consulta : null;
+    if (!previa && !phxCombos && !(await cargarCombosPhoenix(false))) return;
+    const { filtros, estados, avisos } = previa ? { filtros: previa.filtros, estados: previa.estados, avisos: [] } : leerFiltrosPhoenix();
+    const nombresEstado = previa ? previa.nombres : phxSel.estado.map(s => s.text);
+    const lugarBusqueda = previa ? previa.lugar : (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || '';
     if (avisos.length) { estadoPhoenix(esc(avisos.join(' · ')), 'error'); return; }
-    guardarFiltrosPhoenix();
+    if (!previa) guardarFiltrosPhoenix();
     ocupadoPhoenix(true);
     clearInterval(phxTimerPausa);
     const boton = elPhx('btn-phx-buscar'), textoBoton = boton.dataset.textoOriginal || boton.innerHTML;
@@ -17400,7 +17471,7 @@ async function buscarEnPhoenix() {
     // Pantalla de espera con "Cancelar" (como al sincronizar con Google Sheets)
     const corte = { cancelado: false };
     const detalleBusqueda = filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu : filtros.CodiSeguiClien ? 'Pedido ' + filtros.CodiSeguiClien
-        : [phxSel.estado.map(s => s.text).join(' + '), (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || ''].filter(Boolean).join(' · ');
+        : [nombresEstado.join(' + '), lugarBusqueda].filter(Boolean).join(' · ');
     mostrarCarga('Buscando en Phoenix…', detalleBusqueda, { alCancelar: () => { corte.cancelado = true; } });
     // Reloj: si Phoenix tarda, se ve cuánto lleva (y que se puede cancelar) en vez de un "Buscando…" que parece colgado
     const t0 = Date.now(); let ultimoAviso = 0;
@@ -17430,9 +17501,9 @@ async function buscarEnPhoenix() {
         const lista = ordenesDePaginasPhx(r.paginas);
         const puntualR = !!(filtros.OrdenId || filtros.NumeDocu || filtros.CodiSeguiClien);
         const busco = filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu : filtros.CodiSeguiClien ? 'pedido ' + filtros.CodiSeguiClien : '';
-        const nombres = puntualR ? [] : phxSel.estado.map(s => s.text);
+        const nombres = puntualR ? [] : nombresEstado;
         const fechas = filtros.fechaEstaDesde ? filtros.fechaEstaDesde + (filtros.fechaEstaHasta && filtros.fechaEstaHasta !== filtros.fechaEstaDesde ? '–' + filtros.fechaEstaHasta : '') : '';
-        const lugar = puntualR ? '' : (phxSel.zona && phxSel.zona.text) || (phxSel.region && phxSel.region.text) || '';
+        const lugar = puntualR ? '' : lugarBusqueda;
         if (!lista.length) {
             mostrarAviso();
             if (r.total) { estadoPhoenix(`Phoenix dijo ${r.total} pero no se pudo leer la tabla (¿cambió la página?). Usa "Pegar".`, 'error'); return; }
@@ -17453,7 +17524,7 @@ async function buscarEnPhoenix() {
         const texto = textoRutaPhx(lista);
         guardarTextoRuta(texto);      // para ↻ y Recuperar (el cuadro "Pegar" no se llena)
         if (typeof reiniciarFiltrosRuta === 'function' && !actualizandoRutaPhx) reiniciarFiltrosRuta();   // búsqueda nueva: sin filtros; ↻ los conserva
-        await armarRuta(lista, { fuente: 'phoenix', detalle });
+        await armarRuta(lista, { fuente: 'phoenix', detalle, en: r.cache && r.creado ? r.creado : Date.now(), consulta: { filtros, estados, nombres: nombresEstado, lugar: lugarBusqueda } });
     } catch (e) {
         ocultarCarga(true);
         if (e && e.cancelado) {
@@ -17877,6 +17948,24 @@ function telefonosOrdenHtml(d) {
     return h ? `<span class="tel-ics">${h}</span>` : '';
 }
 
+/* ---------- Buscar al técnico en Telegram ----------
+   Telegram no permite abrir su búsqueda con el texto ya escrito (core.telegram.org/api/links): se copia el nombre
+   y se abre la búsqueda; ahí solo falta pegar. En Android responde tg:\/\/search; el enlace documentado es tg:\/\/chats/search. */
+const nombreParaTelegram = d => normNombre(tecnicoDeCuadrilla(d.proveedor, d.cuadrilla)).replace(/^((MOTOWIN|TRASLADO|POSTVENTA|SG[AI])\s+)+/, '');
+function botonTelegramTecnico(d) {
+    const n = d && d.cuadrilla ? nombreParaTelegram(d) : '';
+    return n ? `<button type="button" onclick="event.stopPropagation(); buscarEnTelegram('${escJs(n)}')" class="tel-ic tel-ic-cli" title="Buscar al técnico en Telegram" aria-label="Buscar a ${esc(n)} en Telegram"><i data-lucide="send" class="w-4 h-4"></i></button>` : '';
+}
+function buscarEnTelegram(nombre) {
+    copiarAlPortapapeles(nombre);
+    mostrarToast('Nombre copiado: pégalo en el buscador de Telegram');
+    if (typeof guardarBorrador === 'function') guardarBorrador();
+    const a = document.createElement('a');
+    a.href = esAndroid() ? 'tg:\/\/search' : 'tg:\/\/chats/search';
+    if (MODO_GAS) a.target = '_blank';
+    document.body.appendChild(a); a.click(); a.remove();
+}
+
 /* ---------- Hoja del casco: llamar, agregar o cambiar el celular de la cuadrilla (lo ven todos los supervisores) ---------- */
 let cascoActual = null;            // { d, c, modo: 'ver' | 'editar' }
 function abrirCasco(nom) {
@@ -18104,7 +18193,10 @@ async function traerHistorialCliente(fresco) {
         MemDia.set('cli:' + pedido, 'cli', { lista, total: hc.total, truncado: hc.truncado });
         // Las OT que se cerraron antes de hoy ya no cambian: su ficha y sus fotos salen de lo guardado
         lista.forEach(o => { if (otCerradaAntesDeHoy(o.d) && ordenHc(o.d)) MemDia.set('ot:' + ordenHc(o.d), 'ot', { d: o.d, texto: o.texto }); });
-        if (fresco) mostrarToast(`Historial actualizado: ${lista.length} OT`);
+        // Recién traído de Phoenix: si una de estas OT está en el mapa de Buscar órdenes, el mapa toma el mismo estado
+        const cambios = typeof ponerEnRuta === 'function' && rutaOrdenes.length ? ponerEnRuta(lista) : [];
+        if (cambios.length) mostrarToast(`Mapa actualizado: OT ${cambios[0].orden} ahora ${cambios[0].estado || '—'}`);
+        else if (fresco) mostrarToast(`Historial actualizado: ${lista.length} OT`);
     } catch (e) {
         if (hc.pedido !== pedido) return;
         if (e && e.cancelado) { if (!hc.lista.length) { elHc('hc-cuerpo').innerHTML = estadoVacioHc('circle-slash', 'Búsqueda cancelada', '', true); lucide.createIcons(); } }
