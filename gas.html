@@ -4335,6 +4335,7 @@ async function reintentarProblema(i) {
 async function descartarProblema(i) {
     if (!confirm('¿Descartar este envío? Lo que contiene no llegará a la hoja.')) return;
     colaProblemas.splice(i, 1);
+    await olvidarHuellas();          // el celular quedó distinto a la hoja: la próxima descarga trae todo
     if (DB.db) { try { await DB.set('colaProblemas', colaProblemas); } catch (e) {} }
     pintarProblemasCola();
 }
@@ -4368,7 +4369,32 @@ async function guardarCola() {
 
 // Versión de los datos de la última descarga completa. El servidor la sube con cada escritura (de cualquier celular).
 let datosDescargados = (() => { try { return JSON.parse(localStorage.getItem('datosVersion') || 'null') || {}; } catch (e) { return {}; } })();
-// opc.siCambio (Ruta): primero se pregunta la versión (consulta liviana); si es la misma y la descarga completa es de hace
+// Huellas de cada parte de los datos (por mes o por tabla) que este celular ya tiene al día: el servidor solo manda lo distinto.
+// Son de una cuenta; ante cualquier duda se borran y se baja todo.
+async function huellasGuardadas() {
+    const g = DB.db ? await DB.get('huellasDatos') : null;
+    return g && usuarioActual && g.email === usuarioActual.email ? g.h : {};
+}
+const olvidarHuellas = () => DB.db ? DB.set('huellasDatos', null).catch(() => {}) : Promise.resolve();
+const mesDeId = id => { const n = Number(id); return n > 1.5e12 && n < 4e12 ? new Date(n).toISOString().slice(0, 7) : 'otros'; };
+
+// ¿Lo que el servidor dice que no cambió sigue completo en el celular? (si no, hay que bajar todo)
+let descargaForzada = 0;        // última vez que se bajó todo por si faltaba algo (como mucho, una cada 30 min)
+function partesCompletas(partes, propia) {
+    const cuenta = {};
+    [['supervisiones', supervisiones, 'id'], ['observaciones', observaciones, 'supervision_id'], ['penalidades', penalidades, 'supervision_id']].forEach(([t, l, c]) =>
+        l.forEach(x => { if (!propia.has(String(x[c]))) { const k = t + '|' + mesDeId(x[c]); cuenta[k] = (cuenta[k] || 0) + 1; } }));
+    const enteras = { tecnicos, cuadrillas: cuadrillasMaestro, vehiculos: vehiculosMaestro, contactos, conocimiento };
+    const conPropias = new Set([...propia].map(mesDeId));
+    return Object.entries(partes).every(([k, p]) => {
+        if (!p.igual || k === 'checklist') return true;
+        if (k === 'tecnicos') return !p.n || tecnicos.length > 0;      // en la hoja puede haber filas sin DNI o repetidas
+        if (enteras[k]) return enteras[k].length >= p.n;
+        return conPropias.has(k.split('|')[1]) || (cuenta[k] || 0) === p.n;
+    });
+}
+
+// opc.completa: baja todo · opc.siCambio (Ruta): primero se pregunta la versión (consulta liviana); si es la misma y la descarga completa es de hace
 // menos de 30 min, no se baja nada. "Sincronizar ahora" siempre descarga todo (por si alguien editó la hoja a mano).
 async function descargarRemoto(opc) {
     if (!apiConfigurada() || !navigator.onLine) return;
@@ -4380,7 +4406,8 @@ async function descargarRemoto(opc) {
     }
     try {
         const inicioDescarga = Date.now();
-        const r = await CacheStats.medir('datos', () => llamarApi('datos', {}));
+        const conocidas = opc && opc.completa ? {} : await huellasGuardadas();
+        const r = await CacheStats.medir('datos', () => llamarApi('datos', { huellas: conocidas }));
         if (!r || !r.ok) { ultimoError = (r && r.error) || 'No se pudo leer Sheets'; return; }
         if (r.version) { datosDescargados = { version: String(r.version), ts: Date.now() }; try { localStorage.setItem('datosVersion', JSON.stringify(datosDescargados)); } catch (e) { /* sin almacenamiento */ } }
         if (r.usuario) await fijarUsuario(r.usuario);   // módulos al día (el administrador pudo cambiarlos)
@@ -4430,9 +4457,10 @@ async function descargarRemoto(opc) {
         // Lo que se borró en la hoja también se quita del celular (solo lo que ya estaba sincronizado;
         // lo que aún no se envía se conserva)
         if (Array.isArray(r.supervisiones)) {
+            const igual = (tabla, id) => { const p = r.partes && r.partes[tabla + '|' + mesDeId(id)]; return !!(p && p.igual); };   // ese mes no cambió: no vino
             const enHoja = new Set(r.supervisiones.map(x => String(x.id)));
             // Lo que se terminó de enviar mientras esta descarga iba en camino aún no figura en ella: no se quita
-            const quitar = new Set(supervisiones.filter(x => x.sync === 'ok' && !propia.has(String(x.id)) && !enHoja.has(String(x.id))).map(x => String(x.id)));
+            const quitar = new Set(supervisiones.filter(x => x.sync === 'ok' && !propia.has(String(x.id)) && !enHoja.has(String(x.id)) && !igual('supervisiones', x.id)).map(x => String(x.id)));
             if (quitar.size) {
                 supervisiones = supervisiones.filter(x => !quitar.has(String(x.id)));
                 observaciones = observaciones.filter(o => !quitar.has(String(o.supervision_id)));
@@ -4440,17 +4468,18 @@ async function descargarRemoto(opc) {
             }
             if (Array.isArray(r.observaciones)) {
                 const obsHoja = new Set(r.observaciones.map(o => String(o.id)));
-                observaciones = observaciones.filter(o => obsHoja.has(String(o.id)) || propia.has(String(o.supervision_id)));
+                observaciones = observaciones.filter(o => obsHoja.has(String(o.id)) || propia.has(String(o.supervision_id)) || igual('observaciones', o.supervision_id));
             }
             if (Array.isArray(r.penalidades)) {
                 const penHoja = new Set(r.penalidades.map(o => String(o.id)));
-                penalidades = penalidades.filter(o => penHoja.has(String(o.id)) || propia.has(String(o.supervision_id)));
+                penalidades = penalidades.filter(o => penHoja.has(String(o.id)) || propia.has(String(o.supervision_id)) || igual('penalidades', o.supervision_id));
             }
         }
         supervisiones.sort((a, b) => Number(b.id) - Number(a.id));
-        contactos = r.contactos || [];
-        vehiculosMaestro = r.vehiculos || [];
-        cuadrillasMaestro = r.cuadrillas || [];
+        // Con `partes`, la tabla que no viene es porque no cambió
+        if (r.contactos || !r.partes) contactos = r.contactos || [];
+        if (r.vehiculos || !r.partes) vehiculosMaestro = r.vehiculos || [];
+        if (r.cuadrillas || !r.partes) cuadrillasMaestro = r.cuadrillas || [];
         DB.set('vehiculos', vehiculosMaestro).catch(() => {});
         DB.set('cuadrillas', cuadrillasMaestro).catch(() => {});
         if (Array.isArray(r.conocimiento)) { conocimiento = r.conocimiento.map(f => Object.assign({}, f, { id: String(f.id) })); DB.set('conocimiento', conocimiento).catch(() => {}); }
@@ -4461,7 +4490,19 @@ async function descargarRemoto(opc) {
         telegramActivo = !!r.telegram;
         ultimoError = '';
         normalizarDatosLocales();
-        await guardarTodo();
+        const guardado = await guardarTodo();
+        if (r.partes) {
+            const completas = partesCompletas(r.partes, propia);
+            if (!completas && !(opc && opc.completa) && Date.now() - descargaForzada > 30 * 60000) {
+                descargaForzada = Date.now();
+                await olvidarHuellas();
+                return descargarRemoto({ completa: true });
+            }
+            // Solo se recuerda lo que quedó igual a la hoja: los meses con cambios propios por enviar se vuelven a pedir
+            const meses = new Set([...propia, ...porBorrar].map(mesDeId)), h = {};
+            if (guardado && completas) Object.keys(r.partes).forEach(k => { if (!meses.has(k.split('|')[1]) && !(k === 'tecnicos' && tecEnCola.size)) h[k] = r.partes[k].h; });
+            if (DB.db && usuarioActual) DB.set('huellasDatos', { email: usuarioActual.email, h }).catch(() => {});
+        }
         actualizarListasTecnicos();
         actualizarUI();
     } catch (e) {
@@ -4544,7 +4585,7 @@ async function sincronizarAhora() {
         actualizarCarga(undefined, cola.length ? `Enviando ${cola.length} pendiente(s)` : 'Trayendo lo último');
         await procesarCola();
         actualizarCarga(undefined, 'Trayendo lo último');
-        await descargarRemoto();
+        await descargarRemoto({ completa: true });
     });
     mostrarToast(ultimoError ? 'Sync con error: ' + ultimoError : 'Sincronizado con Google Sheets');
 }
@@ -5864,7 +5905,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-26 23:43';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-26 23:52';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -12085,7 +12126,8 @@ function abrirTecnico(dni, pestana) {
     if (!t) return;
     const st = statsTecnico(dni);
     const cuas = {}, placas = new Set();
-    st.interv.forEach(s => { const k = claveDeSup(s); if (k) cuas[k] = (listaCuadrillas().find(c => c.clave === k) || {}).nombre || k; if (placaDe(s)) placas.add(placaDe(s)); });
+    const nombreCua = new Map(st.interv.length ? listaCuadrillas().map(c => [c.clave, c.nombre]) : []);
+    st.interv.forEach(s => { const k = claveDeSup(s); if (k) cuas[k] = nombreCua.get(k) || k; if (placaDe(s)) placas.add(placaDe(s)); });
     const rel = Object.entries(cuas).map(([k, n]) => chipRelacion(`abrirCuadrilla('${esc(k)}')`, '👥 ' + esc(n)))
         .concat([...placas].map(p => chipRelacion(`abrirVehiculo('${esc(p)}')`, '🚐 ' + esc(p), 'sky'))).join('');
     // 👁 de las fotos del técnico (licencia / fotocheck), de la más reciente a la más antigua
@@ -12200,14 +12242,21 @@ function etiquetaDocsVehiculo(soat, rev, estado) {
 function supsDeCuadrilla(clave) { return supervisiones.filter(s => claveDeSup(s) === clave).sort(porFecha); }
 function supsDeVehiculo(placa) { const k = normPlaca(placa); return k ? supervisiones.filter(s => normPlaca(placaDe(s)) === k).sort(porFecha) : []; }
 
-function statsGrupo(sups) {
+// Índice "supervisión → sus filas": al armar muchas fichas a la vez se recorre la lista una sola vez
+function indicePorSup(lista) {
+    const m = new Map();
+    lista.forEach(o => { const k = String(o.supervision_id); if (m.has(k)) m.get(k).push(o); else m.set(k, [o]); });
+    return m;
+}
+function statsGrupo(sups, idx) {
     const ids = new Set(sups.map(s => String(s.id)));
-    const obs = observaciones.filter(o => ids.has(String(o.supervision_id)));
+    const de = (lista, m) => m ? [...ids].flatMap(id => m.get(id) || []) : lista.filter(o => ids.has(String(o.supervision_id)));
+    const obs = de(observaciones, idx && idx.obs);
     const pend = obs.filter(o => o.estado !== 'Subsanado');
     const conteo = {};
     obs.forEach(o => { const k = `${o.item}: ${o.falla}`; conteo[k] = (conteo[k] || 0) + 1; });
     const repetidas = Object.entries(conteo).filter(([, c]) => c > 1).sort((a, b) => b[1] - a[1]);
-    const pens = penalidades.filter(x => ids.has(String(x.supervision_id)));
+    const pens = de(penalidades, idx && idx.pens);
     return { obs, pend, repetidas, pens };
 }
 
@@ -12218,6 +12267,7 @@ function listaCuadrillas() {
         if (!k) return;
         (mapa[k] = mapa[k] || []).push(s);
     });
+    const idx = { obs: indicePorSup(observaciones), pens: indicePorSup(penalidades) };
     return Object.entries(mapa).map(([clave, sups]) => {
         sups.sort(porFecha);
         const u = sups[0];
@@ -12234,7 +12284,7 @@ function listaCuadrillas() {
             [[m.tec1_dni, m.tec1_nombre], [m.tec2_dni, m.tec2_nombre]].forEach(([dni, nom]) => { if (nom) tecs[dni || nom] = nom; });
             if (m.placa && !placas.includes(String(m.placa).toUpperCase())) placas.unshift(String(m.placa).toUpperCase());
         }
-        return { clave, nombre, sups, ultima: u, contrata: u.contrata, movil, tecs, placas, st: statsGrupo(sups), maestro: m };
+        return { clave, nombre, sups, ultima: u, contrata: u.contrata, movil, tecs, placas, st: statsGrupo(sups, idx), maestro: m };
     }).concat(cuadrillasMaestro.filter(m => m.id && !mapa[String(m.id).toUpperCase()]).map(cuadrillaSoloMaestro));
 }
 
@@ -12245,12 +12295,13 @@ function listaVehiculos() {
         if (!k) return;
         (mapa[k] = mapa[k] || []).push(s);
     });
+    const idx = { obs: indicePorSup(observaciones), pens: indicePorSup(penalidades) };
     return Object.entries(mapa).map(([k, sups]) => {
         sups.sort(porFecha);
         const u = sups[0];
         const cuadrillas = [...new Set(sups.map(s => `${s.movil || ''} ${partnerDe(s.contrata || '')}`.trim()).filter(Boolean))];
         const docsMal = sups.filter(s => vencido(s.vehiculo.soat) || vencido(s.vehiculo.rev_tecnica) || vencido(s.vehiculo.estado)).length;
-        return { k, placa: placaDe(u), sups, ultima: u, cuadrillas, docsMal, st: statsGrupo(sups), maestro: vehiculoMaestro(placaDe(u)) };
+        return { k, placa: placaDe(u), sups, ultima: u, cuadrillas, docsMal, st: statsGrupo(sups, idx), maestro: vehiculoMaestro(placaDe(u)) };
     }).concat(vehiculosMaestro.filter(m => normPlaca(m.placa) && !mapa[normPlaca(m.placa)]).map(vehiculoSoloMaestro));
 }
 
@@ -13832,21 +13883,24 @@ function renderPendientes() {
     renderVencimientos();
     const cont = document.getElementById('lista-pendientes');
     const todas = observaciones.filter(o => o.estado !== 'Subsanado');
-    llenarSelectContratas('pend-contrata', todas.map(o => o.contrata || (supervisiones.find(s => mismoId(s.id, o.supervision_id)) || {}).contrata));
+    // Una sola pasada: antes se rearmaba la lista de cuadrillas por cada observación (20 s con 600 supervisiones)
+    const supPorId = new Map(supervisiones.map(s => [String(s.id), s]));
+    const nombreCuadrilla = new Map(todas.length ? listaCuadrillas().map(c => [c.clave, c.nombre]) : []);
+    llenarSelectContratas('pend-contrata', todas.map(o => o.contrata || (supPorId.get(String(o.supervision_id)) || {}).contrata));
     const q = document.getElementById('pend-buscar').value.toLowerCase().trim();
     const fc = document.getElementById('pend-contrata').value;
     const antiguas = document.getElementById('pend-orden').value === 'antiguas';
 
     const grupos = {};
     todas.forEach(o => {
-        const s = supervisiones.find(x => mismoId(x.id, o.supervision_id)) || {};
+        const s = supPorId.get(String(o.supervision_id)) || {};
         const contrata = s.contrata || o.contrata || '';
         if (fc && partnerDe(contrata).trim().toUpperCase() !== fc) return;
         const txt = `${o.tecnico} ${o.item} ${o.falla} ${o.nro_orden} ${o.cuadrilla} ${contrata} ${s.movil || ''}`.toLowerCase();
         if (q && !txt.includes(q)) return;
         const clave = s.id ? claveDeSup(s) : '';
         const k = clave || `sin|${contrata}|${o.cuadrilla || ''}`;
-        const nombre = clave ? (listaCuadrillas().find(c => c.clave === clave) || {}).nombre : (o.cuadrilla || contrata || 'Sin cuadrilla');
+        const nombre = clave ? nombreCuadrilla.get(clave) : (o.cuadrilla || contrata || 'Sin cuadrilla');
         (grupos[k] = grupos[k] || { clave, nombre: nombre || k, contrata, items: [] }).items.push({ o, s, dias: diasDesdeFecha(o.fecha) });
     });
     const lista = Object.values(grupos);
@@ -21071,6 +21125,7 @@ function importarRespaldo(ev) {
             (Array.isArray(d.cola) ? d.cola : []).forEach(c => { if (c && !ids.has(c.id)) cola.push(c); });
             normalizarDatosLocales();
             await guardarTodo();
+            olvidarHuellas();
             procesarCola();
             renderCategorias();
             actualizarUI();
