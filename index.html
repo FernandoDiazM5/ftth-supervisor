@@ -3409,20 +3409,15 @@ const DB = {
     }
 };
 
+// Guarda todo en una sola escritura (entra todo o nada). Devuelve false si el celular no pudo guardar.
 async function guardarTodo() {
-    if (!DB.db) return;
+    if (!DB.db || DB.pausada) return true;      // sin almacenamiento la app trabaja en memoria, como siempre
     try {
-        await Promise.all([
-            DB.set('supervisiones', supervisiones),
-            DB.set('tecnicos', tecnicos),
-            DB.set('observaciones', observaciones),
-            DB.set('penalidades', penalidades),
-            DB.set('cola', cola),
-            DB.set('contactos', contactos),
-            DB.set('catalogo', catalogoFallas)
-        ]);
+        await DB.setVarios({ supervisiones, tecnicos, observaciones, penalidades, cola, contactos, catalogo: catalogoFallas });
+        return true;
     } catch (e) {
-        mostrarToast('No se pudo guardar: ' + e.message);
+        mostrarToast('No se pudo guardar: ' + ((e && e.message) || 'el celular no tiene espacio libre'));
+        return false;
     }
 }
 
@@ -4217,15 +4212,17 @@ function payloadDeEnvio(item) {
     return Object.assign({}, p, { fotos });
 }
 
-function encolar(action, payload) {
+// soloAgregar: quien llama guarda y envía después (al guardar una supervisión primero se confirma que quedó en el celular)
+function encolar(action, payload, soloAgregar) {
     cola.push({ id: uid(), action, payload });
+    if (soloAgregar) return;
     guardarTodo();
     actualizarSyncBadge();
     procesarCola();
 }
 
 // Convierte la supervisión al formato de la hoja y la deja en cola con sus técnicos, observaciones, penalidades y fotos
-function encolarSupervision(reg, accion = 'guardarSupervision') {
+function encolarSupervision(reg, accion = 'guardarSupervision', soloAgregar = false) {
     const fallas = Object.values(reg.evaluacion || {}).flatMap(e => e.fallas);
     const keys = [reg.tec1 && reg.tec1.key, reg.tec2 && reg.tec2.key].filter(Boolean);
     const tecs = tecnicos.filter(t => keys.includes(t.dni)).map(t => {
@@ -4260,7 +4257,7 @@ function encolarSupervision(reg, accion = 'guardarSupervision') {
         vehiculo: { tipo: reg.tipo_cuadrilla === '1' ? 'Moto' : 'Auto', soat_vence: reg.vehiculo.soat_vence || '', rev_tecnica_vence: reg.vehiculo.rev_tecnica_vence || '' },
         cuadrilla: { nombre: normNombre(cuadrillaDe(reg)), modalidad: reg.tipo_cuadrilla || '' },
         fotos_de: String(reg.id)
-    });
+    }, soloAgregar);
 }
 
 async function procesarCola() {
@@ -4300,6 +4297,9 @@ async function procesarCola() {
             if (['guardarSupervision', 'actualizarSupervision', 'subirFotos'].includes(item.action)) aplicarResultadoFotos(item, r);
             // Envío a SGS (si la supervisión lo pidió): va en su propia cola, después de llegar a la hoja
             if (['guardarSupervision', 'actualizarSupervision'].includes(item.action) && typeof alGuardarEnHojaSgs === 'function') await alGuardarEnHojaSgs(item);
+            // Hora del envío: una descarga que ya venía en camino no trae este cambio y no debe pisarlo
+            const enviada = supervisiones.find(x => String(x.id) === supDeItem(item));
+            if (enviada) enviada.sync_ok_en = Date.now();
             cola.splice(cola.indexOf(item), 1);
             await guardarTodo();
         }
@@ -4369,6 +4369,9 @@ function aplicarResultadoFotos(item, r) {
     } else delete sup.fotos_pendientes;
 }
 
+// Supervisión a la que pertenece un envío de la cola
+const supDeItem = c => { const p = (c && c.payload) || {}; return String(p.fotos_de || (p.supervision && p.supervision.id) || p.supervision_id || ''); };
+
 async function guardarCola() {
     if (DB.db) { try { await DB.set('cola', cola); } catch (e) {} }
 }
@@ -4392,10 +4395,18 @@ async function descargarRemoto(opc) {
         if (r.version) { datosDescargados = { version: String(r.version), ts: Date.now() }; try { localStorage.setItem('datosVersion', JSON.stringify(datosDescargados)); } catch (e) { /* sin almacenamiento */ } }
         if (r.usuario) await fijarUsuario(r.usuario);   // módulos al día (el administrador pudo cambiarlos)
         if (r.checklist && typeof recibirChecklist === 'function') await recibirChecklist(r.checklist);   // catálogo del checklist publicado
-        // Cambios hechos en el celular que aún no llegan a Sheets: no se pisan con lo descargado
-        const pendientesObs = new Set(cola.filter(c => c.action === 'actualizarObservacion').map(c => String(c.payload.id)));
-        const pendientesSup = new Set(cola.filter(c => c.action === 'actualizarSubsanado' || c.action === 'actualizarObservacion')
-            .map(c => String(c.payload.supervision_id || '')).filter(Boolean));
+        // Cambios hechos en el celular que aún no llegan a Sheets (o que llegaron mientras esta descarga iba en camino):
+        // esas supervisiones, con sus observaciones y penalidades, no se tocan con lo descargado
+        const enCola = new Set(cola.concat(colaProblemas).map(supDeItem).filter(Boolean));
+        const reciente = x => (x.sync_ok_en || 0) >= inicioDescarga - 60000;
+        const propia = new Set(supervisiones.filter(x => enCola.has(String(x.id)) || reciente(x) || !(x.sync === 'ok' || x.remoto)).map(x => String(x.id)));
+        // Borradas en este celular y aún sin enviar: no vuelven a aparecer con la descarga
+        const porBorrar = new Set(cola.filter(c => c.action === 'eliminarSupervision').map(c => String(c.payload.id)));
+        if (porBorrar.size) {
+            r.supervisiones = (r.supervisiones || []).filter(x => !porBorrar.has(String(x.id)));
+            ['observaciones', 'penalidades'].forEach(k => { r[k] = (r[k] || []).filter(x => !porBorrar.has(String(x.supervision_id))); });
+        }
+        const tecEnCola = new Set(cola.filter(c => c.action === 'actualizarTecnico').map(c => dniTexto(c.payload.dni)));
 
         (r.tecnicos || []).forEach(t => {
             const dni = dniTexto(t.dni);
@@ -4405,14 +4416,15 @@ async function descargarRemoto(opc) {
                 ultima_vez: t.ultima_vez, sctr: '', licencia: t.licencia, telefono: String(t.telefono || ''),
                 sctr_vence: '', licencia_vence: t.licencia_vence || '' });
             else {
-                if (!local.telefono && t.telefono) local.telefono = String(t.telefono);
-                if (t.licencia_vence && !local.licencia_vence) local.licencia_vence = t.licencia_vence;
+                // Manda la hoja (un dato vacío allá no borra el del celular, salvo que aquí haya un cambio por enviar)
+                ['nombre', 'contrata', 'cuadrilla', 'primera_vez', 'ultima_vez', 'licencia', 'licencia_vence'].forEach(c => { if (t[c]) local[c] = t[c]; });
+                if (t.telefono && !tecEnCola.has(dni)) local.telefono = String(t.telefono);
             }
         });
         (r.observaciones || []).forEach(o => {
             const local = observaciones.find(x => String(x.id) === String(o.id));
             if (!local) observaciones.push(Object.assign({}, o, { id: String(o.id), supervision_id: String(o.supervision_id), dni: dniTexto(o.dni), qwin: o.tipo === 'Penalizada' }));
-            else if (!pendientesObs.has(String(o.id))) { local.estado = o.estado; local.fecha_subsanado = o.fecha_subsanado; }
+            else if (!propia.has(String(o.supervision_id))) Object.assign(local, o, { id: local.id, supervision_id: local.supervision_id, dni: dniTexto(o.dni), qwin: o.tipo === 'Penalizada' });
         });
         (r.penalidades || []).forEach(x => {
             if (!penalidades.some(y => String(y.id) === String(x.id))) penalidades.push(Object.assign({}, x, { id: String(x.id), supervision_id: String(x.supervision_id), dni: dniTexto(x.dni), dni_tecnico: dniTexto(x.dni_tecnico) }));
@@ -4421,21 +4433,16 @@ async function descargarRemoto(opc) {
             const local = supervisiones.find(y => String(y.id) === String(x.id));
             if (!local) supervisiones.push(supDesdeRemoto(x));
             else {
-                local.sync = 'ok';
                 if (x.fotos) local.fotos_urls = x.fotos;
-                if (!pendientesSup.has(String(x.id))) local.subsanado = x.subsanado === 'SI';
-                // Datos que el Sheet completó después (placa migrada a su propia columna)
-                if (x.veh_placa && local.vehiculo && !local.vehiculo.placa) local.vehiculo.placa = String(x.veh_placa).toUpperCase();
+                if (!propia.has(String(x.id))) actualizarDesdeHoja(local, x);
             }
         });
         // Lo que se borró en la hoja también se quita del celular (solo lo que ya estaba sincronizado;
         // lo que aún no se envía se conserva)
         if (Array.isArray(r.supervisiones)) {
             const enHoja = new Set(r.supervisiones.map(x => String(x.id)));
-            const enCola = new Set(cola.map(c => String((c.payload && (c.payload.fotos_de || (c.payload.supervision && c.payload.supervision.id))) || '')));
             // Lo que se terminó de enviar mientras esta descarga iba en camino aún no figura en ella: no se quita
-            const reciente = x => (x.sync_ok_en || 0) >= inicioDescarga - 60000;
-            const quitar = new Set(supervisiones.filter(x => x.sync === 'ok' && !reciente(x) && !enHoja.has(String(x.id)) && !enCola.has(String(x.id))).map(x => String(x.id)));
+            const quitar = new Set(supervisiones.filter(x => x.sync === 'ok' && !propia.has(String(x.id)) && !enHoja.has(String(x.id))).map(x => String(x.id)));
             if (quitar.size) {
                 supervisiones = supervisiones.filter(x => !quitar.has(String(x.id)));
                 observaciones = observaciones.filter(o => !quitar.has(String(o.supervision_id)));
@@ -4443,10 +4450,11 @@ async function descargarRemoto(opc) {
             }
             if (Array.isArray(r.observaciones)) {
                 const obsHoja = new Set(r.observaciones.map(o => String(o.id)));
-                const sinEnviar = new Set(supervisiones.filter(x => x.sync !== 'ok' || reciente(x)).map(x => String(x.id)));
-                const obsPend = new Set(cola.filter(c => c.action === 'actualizarObservacion').map(c => String(c.payload.id)));
-                observaciones = observaciones.filter(o => obsHoja.has(String(o.id)) || obsPend.has(String(o.id))
-                    || sinEnviar.has(String(o.supervision_id)) || enCola.has(String(o.supervision_id)));
+                observaciones = observaciones.filter(o => obsHoja.has(String(o.id)) || propia.has(String(o.supervision_id)));
+            }
+            if (Array.isArray(r.penalidades)) {
+                const penHoja = new Set(r.penalidades.map(o => String(o.id)));
+                penalidades = penalidades.filter(o => penHoja.has(String(o.id)) || propia.has(String(o.supervision_id)));
             }
         }
         supervisiones.sort((a, b) => Number(b.id) - Number(a.id));
@@ -4470,6 +4478,31 @@ async function descargarRemoto(opc) {
         ultimoError = (e && e.message) || String(e);
     }
     actualizarSyncBadge();
+}
+
+// Una supervisión que ya estaba en el celular toma lo que dice la hoja (pudo editarse en otro equipo).
+// Se conserva lo que la hoja no guarda: fotos por subir y, si las fallas no cambiaron, el detalle del checklist.
+function actualizarDesdeHoja(local, x) {
+    const limpio = v => String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim();
+    const faltas = Object.values(local.evaluacion || {}).flatMap(e => e.fallas || []).join(' | ');
+    const otras = local.remoto ? local.otras_observaciones : (local.obs_libres || []).map(o => `${o.tema}: ${o.texto} (${o.aplica})`).join(' | ');
+    const igual = limpio(faltas) === limpio(x.faltas) && limpio(otras) === limpio(x.otras_observaciones);
+    const h = supDesdeRemoto(x);
+    ['fecha', 'supervisor', 'modalidad', 'tipo_servicio', 'estado_ot', 'nro_orden', 'ticket', 'pedido', 'cliente', 'dni_cliente', 'telefono_cliente', 'direccion',
+        'distrito', 'gps', 'contrata', 'movil', 'notas', 'reportado', 'qwin', 'dictamen', 'subsanado', 'cuadrilla_celular'].forEach(k => { if (h[k] !== undefined) local[k] = h[k]; });
+    local.tec1 = Object.assign({}, local.tec1, h.tec1);
+    local.tec2 = h.tec2 ? Object.assign({}, local.tec2, h.tec2) : null;
+    local.vehiculo = Object.assign({}, local.vehiculo, h.vehiculo);
+    if (x.cuadrilla) local.forms = Object.assign({}, local.forms, { cuadrilla: x.cuadrilla });
+    local.sync = 'ok';
+    if (igual) return;
+    local.evaluacion = h.evaluacion;
+    local.obs_libres = [];
+    local.otras_observaciones = h.otras_observaciones;
+    local.penalidades_qwin = [];
+    local.reporteTexto = '';
+    local.remoto = true;
+    if (local.forms) delete local.forms._editor;      // era la copia del checklist anterior
 }
 
 // forms_json de la hoja (trae la placa, entre otros)
@@ -5841,7 +5874,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-26 23:10';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-26 23:43';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -9060,8 +9093,10 @@ function irACampo(id) {
 // inspeccion/guardar.js — Guardado de la inspección: arma el registro, técnicos, observaciones y penalidades.
 
 // Guardar inspección y generar reporte
-document.getElementById('audit-form').addEventListener('submit', function(e) {
+let guardandoSupervision = false;
+document.getElementById('audit-form').addEventListener('submit', async function(e) {
     e.preventDefault();
+    if (guardandoSupervision) return;           // doble toque: ya se está guardando
     // Enter en un campo no debe guardar: avanza de paso
     if (pasoActual !== PASOS.length) { pasoSiguiente(); return; }
 
@@ -9076,6 +9111,9 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
     // SGS: antes de finalizar se muestra lo que se enviará y el supervisor lo confirma (js/salidas/sgs.js)
     if (typeof debePrevisualizarSgs === 'function' && !sgsConfirmadoParaGuardar && debePrevisualizarSgs()) { abrirVistaPreviaSgs(); return; }
     sgsConfirmadoParaGuardar = false;
+
+    // Si el celular no puede guardar, todo vuelve a quedar como estaba antes de tocar "Guardar"
+    const volver = copiaDatosLocales();
 
     const evaluacion = {};
     const fallasDetalle = []; // {rubro, item, falla, aplica}
@@ -9121,6 +9159,7 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
     }
 
     const fechaStr = fechaAhora();
+    const obsPrevias = editandoId ? observaciones.filter(o => mismoId(o.supervision_id, editandoId)).slice() : [];
     // Editando una supervisión ya guardada: se conserva su id y su fecha, y se reemplaza
     const editada = editandoId ? supervisiones.find(x => mismoId(x.id, editandoId)) : null;
     const copiaEditor = copiaParaEditar();
@@ -9187,7 +9226,7 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
         const previas = String(editada.fotos_urls || '').split('\n').filter(x => x.trim()).length;
         const locales = editada.sync === 'ok' ? [] : (editada.fotos || []);
         nuevoRegistro.fotos = [...locales, ...nuevoRegistro.fotos].map((f, k) => Object.assign({}, f, { i: previas + k }));
-        // Las observaciones y penalidades anteriores se reemplazan por las nuevas
+        // Las observaciones y penalidades anteriores se reemplazan por las nuevas (las que coinciden conservan su estado)
         observaciones = observaciones.filter(o => !mismoId(o.supervision_id, editada.id));
         penalidades = penalidades.filter(o => !mismoId(o.supervision_id, editada.id));
     }
@@ -9240,8 +9279,12 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
         else if (f.aplica === 'Técnico 2') destino = [nuevoRegistro.tec2];
         else destino = [nuevoRegistro.tec1, nuevoRegistro.tec2];
         destino.filter(t => t && (t.key || t === deCuadrilla)).forEach(t => {
+            // Al editar: la misma falla del mismo técnico conserva su id, si ya estaba subsanada y cuándo
+            const k = obsPrevias.findIndex(o => normNombre(o.item) === normNombre(f.item) && normNombre(o.falla) === normNombre(f.falla)
+                && (t.key ? o.dni === t.key || normNombre(o.tecnico) === normNombre(t.nombre) : !o.dni));
+            const previa = k >= 0 ? obsPrevias.splice(k, 1)[0] : null;
             observaciones.unshift({
-                id: uid(),
+                id: previa ? previa.id : uid(),
                 supervision_id: nuevoRegistro.id,
                 fecha: nuevoRegistro.fecha,
                 dni: t.key,
@@ -9257,12 +9300,17 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
                 dictamen: nuevoRegistro.dictamen,
                 qwin: nuevoRegistro.penalidades_qwin.some(pq => (f.detalles || [f.falla]).some(d => (pq.origen || '').includes(`${f.item}: ${d}`))),
                 tipo: 'Observación',
-                estado: 'Pendiente',
-                fecha_subsanado: ''
+                estado: previa ? previa.estado : 'Pendiente',
+                fecha_subsanado: previa ? previa.fecha_subsanado : ''
             });
         });
     });
     nuevoRegistro.total_observaciones = fallasDetalle.length;
+    // Subsanada solo si todo lo que tiene lo está: una falla nueva la devuelve a Pendiente (decisión de Fernando, 26/12/2026)
+    if (editada) {
+        const suyas = observaciones.filter(o => mismoId(o.supervision_id, nuevoRegistro.id));
+        nuevoRegistro.subsanado = suyas.length ? suyas.every(o => o.estado === 'Subsanado') : !!editada.subsanado;
+    }
 
     // Tabla de penalidades Q-WIN (una fila por técnico penalizado)
     nuevoRegistro.penalidades_qwin.forEach(pq => {
@@ -9293,14 +9341,23 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
         supervisiones = supervisiones.map(x => mismoId(x.id, editada.id) ? nuevoRegistro : x);
         // Si aún no se había enviado, se reemplaza el envío pendiente; si ya está en la hoja, se actualiza allá
         cola = cola.filter(c => !(c.action === 'guardarSupervision' && String(c.payload.fotos_de || (c.payload.supervision && c.payload.supervision.id)) === String(editada.id)));
-        encolarSupervision(nuevoRegistro, yaEnviada ? 'actualizarSupervision' : 'guardarSupervision');
-        editandoId = null;
-        pintarAvisoEdicion();
+        encolarSupervision(nuevoRegistro, yaEnviada ? 'actualizarSupervision' : 'guardarSupervision', true);
     } else {
         supervisiones.unshift(nuevoRegistro);
-        encolarSupervision(nuevoRegistro);
+        encolarSupervision(nuevoRegistro, 'guardarSupervision', true);
     }
-    guardarTodo();
+    // Recién cuando quedó en el celular se da por guardada, se envía y se borra el borrador
+    guardandoSupervision = true;
+    let guardada = false;
+    try { guardada = await guardarTodo(); } finally { guardandoSupervision = false; }
+    if (!guardada) {
+        volver();
+        mostrarErrores([['', 'El celular no tiene espacio libre. Borra fotos o videos y vuelve a tocar Guardar: tus datos siguen aquí.']], 'No se guardó la supervisión');
+        return;
+    }
+    if (editada) { editandoId = null; pintarAvisoEdicion(); }
+    actualizarSyncBadge();
+    procesarCola();
     actualizarListasTecnicos();
 
     document.getElementById('reporte-texto').textContent = nuevoRegistro.reporteTexto;
@@ -9315,6 +9372,14 @@ document.getElementById('audit-form').addEventListener('submit', function(e) {
     actualizarUI();
     if (editada || nuevos.length) mostrarToast(editada ? 'Supervisión actualizada' : `Técnico nuevo registrado: ${nuevos.join(', ')}`);
 });
+
+// Copia de los datos del celular. Devuelve la función que los deja como estaban.
+function copiaDatosLocales() {
+    const copia = l => l.map(x => Object.assign({}, x));
+    const s = supervisiones.map(x => Object.assign({}, x, { tec1: x.tec1 && Object.assign({}, x.tec1), tec2: x.tec2 && Object.assign({}, x.tec2) }));
+    const t = copia(tecnicos), o = copia(observaciones), p = copia(penalidades), c = cola.slice();
+    return () => { supervisiones = s; tecnicos = t; observaciones = o; penalidades = p; cola = c; };
+}
 
 function limpiarFormulario(silencio) {
     borrarBorrador();
@@ -11780,7 +11845,7 @@ function llenarDesdeRegistro(s) {
     const rep = document.getElementById('reportado_supervisor'); if (rep) rep.checked = !!s.reportado;
     const qw = document.getElementById('enviado_qwin'); if (qw) qw.checked = !!s.qwin;
     // Checklist: "Ítem: Falla (a quién)" → casilla correspondiente
-    Object.entries(s.evaluacion || {}).forEach(([cat, e]) => {
+    evaluacionPorRubro(s).forEach(([cat, e]) => {
         const radio = [...document.querySelectorAll(`input[name="status_${cat}"]`)].find(r => r.value === e.estado);
         if (!radio) return;
         radio.checked = true;
@@ -11801,10 +11866,47 @@ function llenarDesdeRegistro(s) {
         });
     });
     obsLibres = (s.obs_libres || []).map(o => ({ ...o }));
+    if (!obsLibres.length && s.otras_observaciones) obsLibres = String(s.otras_observaciones).split(' | ').map(partirFaltaHoja).filter(Boolean).map(f => ({ tema: f.item, texto: f.falla, aplica: f.aplica || 'Cuadrilla' }));
     penActuales = (s.penalidades_qwin || []).map(x => ({ ...x }));
+    if (!penActuales.length) penActuales = penalidadesParaEditar(s);
     ['toggleTecnico2', 'toggleModalidadForms', 'toggleMotivoCaliente', 'toggleQwinBox', 'renderObsLibres', 'renderPenActuales', 'actualizarMapaGPS', 'renderDocFotos']
         .forEach(f => { if (typeof window[f] === 'function') window[f](); });
     if (typeof aplicarModalidad === 'function') aplicarModalidad();
+}
+
+// "Ítem: Falla (a quién)" → partes
+function partirFaltaHoja(txt) {
+    const m = String(txt).trim().match(/^(.*?):\s*(.*?)(?:\s*\(([^()]*)\))?$/);
+    return m ? { item: m[1], falla: m[2], aplica: m[3] || '' } : null;
+}
+
+// Lo que viene de la hoja trae las fallas juntas (rubro "Registro"): se reparten en los rubros del catálogo que tienen ese ítem.
+// Antes, al editar desde otro equipo, el checklist salía vacío y al guardar se perdían.
+function evaluacionPorRubro(s) {
+    const ev = Object.entries(s.evaluacion || {});
+    const deHoja = ev.find(([k]) => k === 'Registro' && !catalogoFallas.Registro);
+    if (!deHoja) return ev;
+    const porRubro = {};
+    (deHoja[1].fallas || []).forEach(txt => {
+        const f = partirFaltaHoja(txt);
+        if (!f) return;
+        const cats = Object.keys(catalogoFallas);
+        const cat = cats.find(c => (catalogoFallas[c].items || {})[f.item]) || cats[0];      // sin catálogo: va al primer rubro, no se pierde
+        (porRubro[cat] = porRubro[cat] || { estado: 'Incorrecto', fallas: [] }).fallas.push(txt);
+    });
+    return Object.entries(porRubro);
+}
+
+// Penalidades de la hoja → lista del formulario (una por submotivo; "Ambos Técnicos" si es de los dos técnicos)
+function penalidadesParaEditar(s) {
+    const out = [];
+    penalidades.filter(p => mismoId(p.supervision_id, s.id)).forEach(p => {
+        const quien = s.tec2 && s.tec2.key && p.dni === s.tec2.key ? 'Técnico 2' : 'Técnico 1';
+        const ya = out.find(x => x.sub === p.submotivo && x.motivo === p.motivo);
+        if (ya) { if (ya.aplica !== quien) ya.aplica = 'Ambos Técnicos'; return; }
+        out.push({ grav: p.gravedad, motivo: p.motivo, sub: p.submotivo, aplica: quien, origen: '' });
+    });
+    return out;
 }
 
 function pintarAvisoEdicion() {
@@ -21043,24 +21145,31 @@ function capturarBorrador() {
     };
 }
 
+let avisoBorrador = 0;
 async function guardarBorrador() {
-    if (!DB.db || restaurandoBorrador) return;
+    if (!DB.db || restaurandoBorrador) return false;
     // Con el resultado en pantalla la inspección ya se guardó: no hay borrador que conservar
-    if (document.getElementById('wizard').classList.contains('hidden')) return;
+    if (document.getElementById('wizard').classList.contains('hidden')) return false;
     const b = capturarBorrador();
-    await DB.set('borrador', b);
+    try { await DB.set('borrador', b); }
+    catch (e) {
+        // Se avisa como mucho una vez por minuto: se guarda con cada cambio
+        if (Date.now() - avisoBorrador > 60000) { avisoBorrador = Date.now(); mostrarToast('La supervisión en curso no se está guardando: el celular no tiene espacio libre'); }
+        return false;
+    }
     pintarBarraEnCurso(b);
     pintarAvisoEdicion();
     // Si la cuadrilla es una registrada, sus datos vuelven a quedar bloqueados
     const cr = typeof cuadrillaPorTexto === 'function' ? cuadrillaPorTexto(document.getElementById('cuadrilla_sel').value) : null;
     if (cr && cr.maestro) bloquearDatosCuadrilla(cr.clave);
+    return true;
 }
 
 async function borrarBorrador() {
     clearTimeout(borradorTimer);
     borradorId = null;
     pintarBarraEnCurso(null);
-    if (DB.db) await DB.set('borrador', null);
+    if (DB.db) { try { await DB.set('borrador', null); } catch (e) { /* se vuelve a intentar con el próximo cambio */ } }
 }
 
 async function restaurarBorrador() {
@@ -21266,15 +21375,18 @@ async function apartarActual() {
     if (b) {
         const lista = (await listaInconclusas()).filter(x => x.id !== b.id);
         lista.unshift(b);
-        await guardarListaInconclusas(lista);
+        // Si no hay espacio, el formulario NO se limpia: la supervisión sigue en pantalla
+        try { await guardarListaInconclusas(lista); }
+        catch (e) { mostrarToast('No se pudo guardar para después: el celular no tiene espacio libre'); throw e; }
     }
     nuevaInspeccion();
     return !!b;
 }
 
 async function guardarParaDespues() {
-    if (await apartarActual()) mostrarToast('Guardada en "Sin terminar": continúala cuando tengas los datos');
-    else mostrarToast('No hay datos que guardar');
+    let r;
+    try { r = await apartarActual(); } catch (e) { return; }      // ya se avisó
+    mostrarToast(r ? 'Guardada en "Sin terminar": continúala cuando tengas los datos' : 'No hay datos que guardar');
 }
 
 function cancelarActual() {
@@ -21298,7 +21410,7 @@ async function resolverEnCurso(opcion) {
     const accion = accionPendiente;
     accionPendiente = null;
     if (opcion === 'seguir') return;
-    if (opcion === 'guardar') await apartarActual();
+    if (opcion === 'guardar') { try { await apartarActual(); } catch (e) { return; } }
     else nuevaInspeccion();
     if (accion) await accion();
 }
@@ -21314,10 +21426,10 @@ async function retomarInconclusa(id) {
         const lista = await listaInconclusas();
         const b = lista.find(x => x.id === id);
         if (!b) return;
-        await guardarListaInconclusas(lista.filter(x => x.id !== id));
         nuevaInspeccion();
         await aplicarBorrador(b);
-        await guardarBorrador();
+        // Primero queda guardada como "en curso"; recién entonces sale de "Sin terminar" (si algo falla, no se pierde)
+        if (await guardarBorrador()) await guardarListaInconclusas((await listaInconclusas()).filter(x => x.id !== id));
         window.scrollTo({ top: 0, behavior: 'smooth' });
         mostrarToast(`Continuando ${resumenBorrador(b).titulo}`);
     };
