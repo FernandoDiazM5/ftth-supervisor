@@ -167,12 +167,12 @@ return {createIcons:createIcons,icons:I};})();</script>
 
         /* Celular en horizontal (alto < 500 px): las barras fijas no se comen la pantalla */
         @media (max-height: 500px) and (max-width: 1023px) {
-            #barra-superior { position: static; }                       /* se va al bajar: no ocupa alto fijo */
+            #barra-superior { position: relative; top: auto; }           /* se va al bajar: no ocupa alto fijo (relative: sujeta su fondo azul) */
             #barra-movil { height: 3.25rem; bottom: .375rem !important; }
             #barra-movil .barra-btn { height: 2.5rem; flex-direction: row; gap: .375rem; }
             #barra-movil .barra-btn i, #barra-movil .barra-btn svg { width: 1.125rem; height: 1.125rem; }
             #barra-movil .barra-fab { width: 3rem; height: 3rem; margin-top: -1rem; border-width: 3px; }
-            #barra-movil #barra-pend { top: .125rem; }
+            #barra-movil #barra-pend { position: static; margin: 0; }   /* al lado de la palabra, sin taparla */
             #wizard-nav { padding-top: .375rem !important; padding-bottom: .375rem !important; }
             .paso-btn { min-height: 36px; }
             /* El mapa de la Ruta ocupa la pantalla visible (menos la barra de abajo) */
@@ -1403,8 +1403,12 @@ return {createIcons:createIcons,icons:I};})();</script>
         /* Ícono de línea dentro de un texto */
         .ico { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: -.2em; flex-shrink: 0; }
 
-        /* Barra de abajo: cada botón ocupa lo que mide su palabra */
-        #barra-movil .barra-btn { flex: 1 1 auto; }
+        /* Barra de abajo: los dos lados miden lo mismo (el botón redondo queda al centro); dentro de cada lado, cada botón según su palabra */
+        #barra-movil .barra-lado { flex: 1 1 0; min-width: 0; display: flex; align-items: center; }
+        #barra-movil .barra-btn { flex: 1 1 auto; white-space: nowrap; }
+        @media (max-width: 380px) { #barra-movil .barra-btn { padding-left: 0; padding-right: 0; font-size: 11px; } #barra-movil .barra-fab { width: 56px; height: 56px; } }
+        /* El contador vacío no ocupa lugar: el texto del botón queda centrado */
+        .btn-secundario > span:empty { display: none; }
         /* Las partes del informe de averías quedan debajo de la barra fija al saltar desde el índice */
         #avr-contenido > section, #avr-contenido section { scroll-margin-top: 128px; }
         /* Asistente: los ejemplos se leen completos */
@@ -1417,6 +1421,67 @@ return {createIcons:createIcons,icons:I};})();</script>
         input.interruptor:checked { background: var(--c-primario); }
         input.interruptor:checked::after { transform: translateX(20px); }
         input.interruptor:focus-visible { outline: 2px solid var(--c-primario); outline-offset: 2px; }
+
+        /* ---------- Editar usuario: módulos, conexiones y funciones (js/vistas/usuarios-editor.js) ---------- */
+        @media (min-width: 1024px) { .vt-extra { max-width: 1140px; } }
+        .usr-datos { display: grid; gap: 10px; }
+        .usr-datos label, .usr-copiar { display: block; min-width: 0; font-size: var(--t-etiqueta); font-weight: 700; color: var(--c-texto-2); }
+        .usr-datos .campo, .usr-copiar .campo { display: block; width: 100%; margin-top: 4px; font-weight: 500; }
+        .usr-datos .campo:read-only:not(select) { background: #eef3fb; color: var(--c-texto-3); }
+        .usr-datos .usr-entra { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--toque); }
+        .usr-nota { margin-top: 10px; padding: 10px 12px; border-radius: var(--r-control); background: #eef3fb; font-size: var(--t-etiqueta); line-height: 1.45; color: var(--c-texto-2); }
+        .usr-partida { display: grid; gap: 12px; margin: 16px 0 12px; }
+        .usr-partida > * { min-width: 0; }
+        .usr-partida .campo { margin-top: 0; }
+        .usr-partida .seg { background: var(--c-cielo); }
+        .usr-partida .seg span { font-size: var(--t-etiqueta); }
+        .usr-con > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+        .usr-con-x { display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 4px 10px 4px 12px; border: 1px solid var(--c-borde-tarjeta); border-radius: var(--r-control); background: #fff; cursor: pointer; }
+        .usr-con-x > span { flex: 1; min-width: 0; }
+        @media (max-width: 400px) { .usr-con-x { padding-right: 8px; gap: 4px; } .usr-con-x small { font-size: 11px; } }
+        .usr-con-x b, .usr-fun b, .usr-mod b { display: block; font-size: var(--t-cuerpo); font-weight: 700; color: var(--c-texto); }
+        .usr-con-x small, .usr-fun small, .usr-mod small { display: block; font-size: 12px; line-height: 1.35; font-weight: 500; color: var(--c-texto-3); }
+        .usr-cols, .usr-lista { display: grid; gap: 10px; }
+        .usr-mod { overflow: hidden; border: 1px solid var(--c-borde-tarjeta); border-radius: var(--r-tarjeta); background: #fff; }
+        .usr-mod-fila { display: flex; align-items: center; gap: 8px; padding-right: 14px; }
+        .usr-mod-fila button { flex: 1; min-width: 0; min-height: 58px; padding: 6px 4px 6px 14px; display: flex; align-items: center; gap: 10px; text-align: left; color: var(--c-texto-3); }
+        .usr-mod-off b { color: var(--c-texto-3); }
+        .usr-mod-abierto { padding: 0 14px 12px 16px; border-top: 1px solid #eef3fb; }
+        .usr-panel-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; }
+        .usr-panel-cab h3 { font-size: var(--t-titulo); font-weight: 800; color: var(--c-texto); }
+        .usr-mod-abierto .vt-rotulo, .usr-panel .vt-rotulo { margin: 14px 0 0; }
+        .usr-fun { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 5px 0; border-bottom: 1px solid #eef3fb; cursor: pointer; }
+        .usr-fun:last-child { border-bottom: 0; }
+        .usr-fun > span { flex: 1; min-width: 0; }
+        .usr-fun b { font-weight: 600; }
+        .usr-fun em { display: inline-block; margin-left: 4px; padding: 1px 8px; border-radius: 99px; background: var(--c-primario-suave); font-size: 11px; font-style: normal; font-weight: 700; color: var(--c-primario-fuerte); }
+        .usr-fun .usr-falta { color: var(--c-aviso); }
+        input.interruptor:disabled { opacity: .45; cursor: not-allowed; }
+        .usr-eliminar { margin-top: 18px; }
+        .usr-pie { display: grid; grid-template-columns: 1fr 1.5fr; }
+        .usr-pie p { grid-column: 1 / -1; font-size: var(--t-etiqueta); font-weight: 600; color: var(--c-texto-2); }
+        .usr-tarjeta { padding: 14px; border: 1px solid var(--c-borde-tarjeta); border-radius: var(--r-tarjeta); background: #fff; box-shadow: var(--sombra-tarjeta); font-size: var(--t-etiqueta); color: var(--c-texto-2); }
+        .usr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .usr-chips:empty { display: none; }
+        .usr-chips span { padding: 6px 10px; border-radius: 10px; background: var(--c-primario-suave); font-weight: 600; color: var(--c-primario-fuerte); }
+        .usr-pie-vista { margin-top: 10px; font-size: var(--t-etiqueta); color: var(--c-texto-3); }
+        @media (min-width: 640px) { .usr-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); } .usr-pie { display: flex; flex-direction: row; align-items: center; } .usr-pie p { flex: 1; } .usr-pie .btn-principal, .usr-pie .btn-secundario { width: auto; min-width: 130px; } }
+        @media (min-width: 1024px) {
+            .usr-datos { grid-template-columns: 1.4fr 1.4fr 1fr auto; align-items: end; }
+            .usr-datos .usr-entra { white-space: nowrap; }
+            .usr-partida { grid-template-columns: 1.15fr .85fr 1.4fr; align-items: end; }
+            .usr-cols { grid-template-columns: 280px minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+            .usr-lista { gap: 2px; padding: 8px; border: 1px solid var(--c-borde-tarjeta); border-radius: var(--r-tarjeta); background: #fff; }
+            .usr-mod { border: 0; border-radius: var(--r-control); }
+            .usr-mod-fila { padding-right: 8px; }
+            .usr-mod-fila button { min-height: 52px; padding-left: 10px; }
+            .usr-mod-sel { background: var(--c-primario-suave); }
+            .usr-mod-sel b { color: var(--c-primario-fuerte); }
+            .usr-panel { padding: 6px 18px 12px; border: 1px solid var(--c-borde-tarjeta); border-radius: var(--r-tarjeta); background: #fff; }
+            .usr-vista { position: sticky; top: 4px; }
+        }
+        /* Paso 1: sin "Anterior", "Siguiente" ocupa todo el ancho (en computadora se conserva el lugar para centrar el indicador) */
+        @media (max-width: 639px) { #btn-anterior.invisible { display: none; } }
     </style>
 </head>
 <body class="text-slate-800 min-h-screen">
@@ -1720,7 +1785,7 @@ return {createIcons:createIcons,icons:I};})();</script>
     <!-- Ventanas del administrador: las llenan js/vistas/averias.js y js/vistas/usuarios.js -->
     <div id="avr-config" class="hidden vt-fondo z-40" onclick="if (event.target === this) this.classList.add('hidden')"></div>
     <div id="avr-compartir" class="hidden vt-fondo z-40" onclick="if (event.target === this) this.classList.add('hidden')"></div>
-    <div id="usuario-editor" class="hidden vt-fondo z-40" onclick="if (event.target === this) this.classList.add('hidden')"></div>
+    <div id="usuario-editor" class="hidden vt-fondo z-[70]" onclick="if (event.target === this) this.classList.add('hidden')"></div>
 
     <!-- Menú lateral: fijo en computadora (plegable a íconos), panel deslizable en el celular -->
     <div id="menu-fondo" class="fixed inset-0 bg-slate-900/45 z-40 hidden lg:hidden" onclick="cerrarMenu()"></div>
@@ -2219,7 +2284,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                                     <button type="button" onclick="tomarFotosEvidencia()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition">
                                         <i data-lucide="camera" class="w-4 h-4"></i> Tomar foto
                                     </button>
-                                    <button type="button" onclick="abrirSelector('foto-input', 'galeria')" class="bg-slate-100 hover:bg-slate-200 border border-dashed border-slate-400 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition">
+                                    <button type="button" data-funcion-req="nueva.galeria" onclick="abrirSelector('foto-input', 'galeria')" class="bg-slate-100 hover:bg-slate-200 border border-dashed border-slate-400 text-slate-700 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition">
                                         <i data-lucide="upload" class="w-4 h-4 text-blue-600"></i> Subir de galería
                                     </button>
                                     <span id="foto-count" class="text-xs text-slate-500">0 fotos adjuntas</span>
@@ -2253,7 +2318,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                                         <input type="checkbox" id="reportado_supervisor" class="w-4 h-4 text-blue-600 rounded">
                                         <span class="text-xs font-semibold text-slate-700">Reportado a supervisor de contrata para subsanación</span>
                                     </label>
-                                    <label class="flex items-center gap-2 cursor-pointer bg-red-50/70 border border-red-200 p-2.5 rounded-xl hover:bg-red-100/70 transition">
+                                    <label data-funcion-req="nueva.penalizar" class="flex items-center gap-2 cursor-pointer bg-red-50/70 border border-red-200 p-2.5 rounded-xl hover:bg-red-100/70 transition">
                                         <input type="checkbox" id="enviado_qwin" onchange="toggleQwinBox()" class="w-4 h-4 text-red-600 rounded">
                                         <span class="text-xs font-bold text-red-800">Enviado a Q-WIN (procede penalidad)</span>
                                     </label>
@@ -2472,7 +2537,7 @@ return {createIcons:createIcons,icons:I};})();</script>
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 space-y-2.5">
                 <div class="flex gap-2">
                     <div class="relative flex-1">
-                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                         <input type="text" id="filtro-busqueda" oninput="renderHistorial()" aria-label="Buscar OT, ticket, cliente, técnico, DNI" placeholder="Buscar OT, ticket, cliente, técnico, DNI…" class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                     <button type="button" id="btn-filtros-hist" onclick="document.getElementById('filtros-hist').classList.toggle('hidden')" class="shrink-0 bg-slate-100 border border-slate-300 text-slate-700 text-xs font-semibold px-3 rounded-xl flex items-center gap-1">
@@ -2507,7 +2572,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                     <p id="hist-resumen" class="text-xs text-slate-500"></p>
                     <div class="flex gap-2">
                         <button type="button" onclick="limpiarFiltrosHistorial()" class="text-xs font-semibold text-slate-500 underline">Limpiar</button>
-                        <button onclick="exportarCSV()" class="text-xs font-semibold px-3 py-1.5 rounded-xl flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700">
+                        <button data-funcion-req="historial.csv" onclick="exportarCSV()" class="text-xs font-semibold px-3 py-1.5 rounded-xl flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700">
                             <i data-lucide="download" class="w-4 h-4"></i> CSV
                         </button>
                     </div>
@@ -2618,6 +2683,8 @@ return {createIcons:createIcons,icons:I};})();</script>
                     <!-- Ruta de hoy guardada en el celular (se recargó la app): se recupera con un toque -->
                     <button type="button" id="ruta-recuperar" onclick="recuperarRuta()" class="hidden w-full min-h-[44px] bg-emerald-50 border border-emerald-300 text-emerald-800 text-sm font-semibold rounded-xl px-3 py-2.5 flex items-center justify-center gap-2"><i data-lucide="history" class="w-4 h-4 shrink-0"></i><span class="ruta-recuperar-txt text-center leading-snug"></span></button>
 
+                    <p id="ruta-sin-entrada" class="hidden text-sm text-slate-700">Tu usuario no tiene cómo traer órdenes. Pide al administrador que te habilite Buscar en Phoenix o Pegar filas.</p>
+
                     <!-- Buscar en Phoenix con filtros (módulo "phoenix"; usa la cuenta de WIN del administrador). Ver vistas/phoenix-buscar.js -->
                     <div id="phx-panel" role="tabpanel" aria-labelledby="tab-ruta-phoenix" class="hidden space-y-2.5">
                         <div id="phx-normales" class="space-y-2.5 transition-opacity">
@@ -2726,7 +2793,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                 <!-- Una sola barra de resultados: Mapa | Lista · Orden · Filtrar (n) -->
                 <div id="ruta-barra" class="hidden space-y-2 border-t border-slate-100 pt-2.5">
                     <div class="flex items-center gap-1.5">
-                        <div class="flex-1 min-w-0 grid grid-cols-[auto_1fr] gap-1 bg-slate-100 rounded-xl p-1 lg:hidden" role="group" aria-label="Ver resultados como">
+                        <div class="flex-1 min-w-0 grid grid-cols-[auto_1fr] sm:grid-cols-2 gap-1 bg-slate-100 rounded-xl p-1 lg:hidden" role="group" aria-label="Ver resultados como">
                             <button type="button" data-vista-ruta="mapa" onclick="cambiarVistaRuta('mapa')" class="px-2.5 text-sm font-bold rounded-lg h-9 flex items-center justify-center gap-1"><i data-lucide="map" class="w-4 h-4 shrink-0"></i>Mapa</button>
                             <button type="button" data-vista-ruta="lista" onclick="cambiarVistaRuta('lista')" class="text-sm font-bold rounded-lg h-9 flex items-center justify-center gap-1"><i data-lucide="list" class="w-4 h-4 shrink-0"></i>Lista<span id="ruta-cuenta" class="text-slate-500 font-semibold"></span></button>
                         </div>
@@ -3154,7 +3221,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                     <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2"><i data-lucide="shield-check" class="w-5 h-5 text-blue-600"></i> Usuarios</h2>
                     <button type="button" onclick="editarUsuario('')" class="btn-principal btn-auto shrink-0">+ Nuevo usuario</button>
                 </div>
-                <p class="text-xs text-slate-500">Cada persona entra con su cuenta Google. Elige qué módulos ve: los que no marques no le aparecen. Cada supervisor ve solo sus supervisiones. El administrador ve las de todos y no supervisa.</p>
+                <p class="text-xs text-slate-500">Cada persona entra con su cuenta Google. Enciende los módulos que verá y, dentro de cada uno, sus funciones: lo apagado no le aparece. Cada supervisor ve solo sus supervisiones. El administrador ve las de todos y no supervisa.</p>
                 <p id="usuarios-estado" class="text-[12px] text-slate-500"></p>
             </div>
             <!-- Presencia (solo administrador): resumen, mapa de última ubicación y lista -->
@@ -3230,8 +3297,8 @@ return {createIcons:createIcons,icons:I};})();</script>
                     <div class="relative">
                         <button type="button" id="avr-acciones-btn" onclick="alternarAccionesAverias(event)" aria-haspopup="menu" aria-expanded="false" class="min-h-[40px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="more-horizontal" class="w-4 h-4"></i>Acciones</button>
                         <div id="avr-acciones" role="menu" class="hidden absolute right-0 top-full mt-1 z-40 w-56 bg-white border border-slate-200 rounded-xl shadow-xl p-1">
-                            <button type="button" role="menuitem" onclick="cerrarAccionesAverias(); descargarExcelAverias()" id="avr-xls" class="w-full min-h-[44px] px-3 rounded-lg text-left text-sm font-semibold text-slate-800 flex items-center gap-2 hover:bg-slate-50"><i data-lucide="sheet" class="w-4 h-4 text-emerald-600"></i>Descargar Excel</button>
-                            <button type="button" role="menuitem" onclick="cerrarAccionesAverias(); descargarPdfAverias()" id="avr-pdf" class="w-full min-h-[44px] px-3 rounded-lg text-left text-sm font-semibold text-slate-800 flex items-center gap-2 hover:bg-slate-50"><i data-lucide="file-down" class="w-4 h-4 text-slate-700"></i>Descargar PDF</button>
+                            <button type="button" role="menuitem" data-funcion-req="averias.excel" onclick="cerrarAccionesAverias(); descargarExcelAverias()" id="avr-xls" class="w-full min-h-[44px] px-3 rounded-lg text-left text-sm font-semibold text-slate-800 flex items-center gap-2 hover:bg-slate-50"><i data-lucide="sheet" class="w-4 h-4 text-emerald-600"></i>Descargar Excel</button>
+                            <button type="button" role="menuitem" data-funcion-req="averias.pdf" onclick="cerrarAccionesAverias(); descargarPdfAverias()" id="avr-pdf" class="w-full min-h-[44px] px-3 rounded-lg text-left text-sm font-semibold text-slate-800 flex items-center gap-2 hover:bg-slate-50"><i data-lucide="file-down" class="w-4 h-4 text-slate-700"></i>Descargar PDF</button>
                             <button type="button" role="menuitem" onclick="cerrarAccionesAverias(); abrirCompartirAverias()" id="avr-btn-compartir" class="hidden w-full min-h-[44px] px-3 rounded-lg text-left text-sm font-semibold text-slate-800 flex items-center gap-2 hover:bg-slate-50"><i data-lucide="share-2" class="w-4 h-4 text-blue-600"></i>Compartir 24 h</button>
                             <button type="button" role="menuitem" onclick="cerrarAccionesAverias(); abrirConfigAverias()" id="avr-btn-config" class="hidden w-full min-h-[44px] px-3 rounded-lg text-left text-sm font-semibold text-slate-800 flex items-center gap-2 hover:bg-slate-50 border-t border-slate-100"><i data-lucide="settings-2" class="w-4 h-4 text-slate-600"></i>Configuración y carga</button>
                         </div>
@@ -3267,18 +3334,23 @@ return {createIcons:createIcons,icons:I};})();</script>
     <!-- Barra inferior en el celular: píldora flotante con "+ Nueva supervisión" al centro.
          Se oculta dentro de la supervisión (modo enfocado), donde abajo van Anterior / Siguiente. -->
     <nav id="barra-movil" aria-label="Navegación principal" class="lg:hidden fixed left-3 right-3 z-30 h-[68px] px-1.5 bg-white border border-slate-200 rounded-[2rem] shadow-[0_10px_30px_rgba(15,23,42,0.14)] flex items-center justify-between" style="bottom: calc(12px + env(safe-area-inset-bottom))">
+        <!-- Dos lados del mismo ancho: así el botón redondo queda siempre al centro, aunque unas palabras sean más largas que otras -->
+        <div class="barra-lado">
         <button type="button" data-barra="ruta" onclick="irA('ruta')" class="barra-btn px-1 h-[54px] rounded-[1.4rem] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold text-slate-500"><i data-lucide="search" class="w-[22px] h-[22px]"></i>Buscar</button>
         <!-- Administrador: Usuarios y alta de usuario en lugar de Buscar y Nueva supervisión -->
         <button type="button" data-barra="usuarios" onclick="irA('usuarios')" class="barra-btn px-1 h-[54px] rounded-[1.4rem] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold text-slate-500"><i data-lucide="users" class="w-[22px] h-[22px]"></i>Usuarios</button>
         <button type="button" data-barra="historial" onclick="irA('historial')" class="barra-btn px-1 h-[54px] rounded-[1.4rem] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold text-slate-500"><i data-lucide="list-checks" class="w-[22px] h-[22px]"></i>Supervisiones</button>
+        </div>
         <div data-barra="nueva" class="barra-fab-caja flex justify-center">
             <button type="button" onclick="irA('nueva')" aria-label="Nueva supervisión" title="Nueva supervisión" class="barra-fab w-[62px] h-[62px] -mt-8 rounded-full bg-blue-600 active:bg-blue-700 text-white border-[5px] border-slate-100 shadow-[0_10px_22px_rgba(37,99,235,0.38)] flex items-center justify-center"><i data-lucide="plus" class="w-7 h-7" stroke-width="2.6"></i></button>
         </div>
         <div data-barra="usuarios" class="barra-fab-caja flex justify-center">
             <button type="button" onclick="altaUsuario()" aria-label="Nuevo usuario" title="Nuevo usuario" class="barra-fab w-[62px] h-[62px] -mt-8 rounded-full bg-blue-600 active:bg-blue-700 text-white border-[5px] border-slate-100 shadow-[0_10px_22px_rgba(37,99,235,0.38)] flex items-center justify-center"><i data-lucide="user-plus" class="w-7 h-7" stroke-width="2.6"></i></button>
         </div>
+        <div class="barra-lado">
         <button type="button" data-barra="pendientes" onclick="irA('pendientes')" class="barra-btn relative px-1 h-[54px] rounded-[1.4rem] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold text-slate-500"><i data-lucide="clock" class="w-[22px] h-[22px]"></i>Pendientes<span id="barra-pend" class="hidden absolute top-1 left-1/2 ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-bold leading-[18px] text-center"></span></button>
         <button type="button" data-barra="mas" onclick="irA('mas')" class="barra-btn px-1 h-[54px] rounded-[1.4rem] flex flex-col items-center justify-center gap-0.5 text-[12px] font-semibold text-slate-500"><i data-lucide="layout-grid" class="w-[22px] h-[22px]"></i>Más</button>
+        </div>
     </nav>
     <!-- Indicadores de carga: barra fina arriba (cualquier consulta a Sheets) y pantalla de espera (procesos largos) -->
     <div id="barra-progreso" class="hidden fixed top-0 inset-x-0 z-[70] h-1 overflow-hidden bg-blue-100" aria-hidden="true">
@@ -4839,21 +4911,23 @@ const recargarApp = () => location.reload();
 // core/sesion.js — Entrar con la cuenta Google, módulos habilitados por usuario y cerrar sesión.
 // El administrador registra a cada persona (Ajustes › Usuarios) y elige qué módulos ve; lo demás queda oculto.
 
-// Módulos que se pueden habilitar (mismos nombres que MODULOS en apps_script/15_Usuarios.gs)
+// Módulos que se pueden habilitar (mismos nombres que MODULOS en apps_script/15_Usuarios.gs).
+// conexion: cuenta externa que usan varias funciones · oculto: hoy es una función (ruta.historial); se conserva por la app sin actualizar
+// Lo que se puede hacer dentro de cada módulo son sus funciones: FUNCIONES_ (core/funciones.js)
 const MODULOS_APP = [
-    { id: 'nueva', nombre: 'Nueva supervisión' },
     { id: 'ruta', nombre: 'Buscar órdenes' },
-    { id: 'phoenix', nombre: 'Buscar en Phoenix (usa la cuenta de WIN del administrador)' },
-    { id: 'sgs', nombre: 'Envío a SGS WIN (con la cuenta SGS propia de cada supervisor: Ajustes › Mi cuenta SGS)' },
-    { id: 'historial', nombre: 'Supervisiones (lista, editar)' },
-    { id: 'pendientes', nombre: 'Observaciones pendientes' },
+    { id: 'nueva', nombre: 'Nueva supervisión' },
+    { id: 'zona', nombre: 'Zona a la redonda' },
+    { id: 'asistente', nombre: 'Asistente' },
+    { id: 'historial', nombre: 'Supervisiones' },
+    { id: 'pendientes', nombre: 'Pendientes' },
     { id: 'qwin', nombre: 'Penalidades Q-WIN' },
-    { id: 'maestros', nombre: 'Maestros (cuadrillas, técnicos, vehículos, contratas)' },
+    { id: 'maestros', nombre: 'Maestros' },
     { id: 'estadisticas', nombre: 'Métricas' },
-    { id: 'averias', nombre: 'Estudio de averías (datos de Phoenix del administrador)' },
-    { id: 'zona', nombre: 'Zona a la redonda (órdenes, cuadrillas y finalizadas en un círculo)' },
-    { id: 'clientes', nombre: 'Historial del cliente (todas las OT de su pedido en Phoenix, informe)' },
-    { id: 'asistente', nombre: 'Asistente de consulta' }
+    { id: 'averias', nombre: 'Estudio de averías' },
+    { id: 'phoenix', nombre: 'Phoenix', conexion: true },
+    { id: 'sgs', nombre: 'SGS', conexion: true },
+    { id: 'clientes', nombre: 'Historial del cliente', oculto: true }
 ];
 
 // El administrador solo administra: controla lo de todos y da de alta usuarios. Para supervisar se entra con una cuenta de supervisor.
@@ -4870,7 +4944,8 @@ function pantallaPermitida(k) {
     if (!p) return false;
     if (p.soloAdmin) return esAdmin();
     if (!p.modulo) return true;
-    return moduloPermitido(p.modulo);
+    if (k === 'zona' && funcionPermitida('ruta.zona')) return true;      // desde una OT, sin el módulo (no sale en el menú)
+    return moduloPermitido(p.modulo) && (!p.funcion || funcionPermitida(p.funcion));
 }
 
 function moduloPermitido(m) {
@@ -4888,16 +4963,11 @@ function aplicarPermisos() {
     if (typeof nombresSegunRol === 'function') nombresSegunRol();
     const barra = document.getElementById('barra-movil');
     if (barra) {
-        let visibles = 0;
-        barra.querySelectorAll('[data-barra]').forEach(b => {
-            const ok = pantallaPermitida(b.dataset.barra);
-            b.classList.toggle('hidden', !ok);
-            if (ok) visibles++;
-        });
-        barra.style.gridTemplateColumns = `repeat(${visibles}, minmax(0, 1fr))`;
+        barra.querySelectorAll('[data-barra]').forEach(b => b.classList.toggle('hidden', !pantallaPermitida(b.dataset.barra)));
     }
     // Partes de una pantalla que dependen de un módulo o son solo del administrador
     document.querySelectorAll('[data-modulo-req]').forEach(el => el.classList.toggle('hidden', !moduloPermitido(el.dataset.moduloReq)));
+    document.querySelectorAll('[data-funcion-req]').forEach(el => el.classList.toggle('hidden', !algunaFuncion(...el.dataset.funcionReq.split(' '))));
     document.querySelectorAll('[data-solo-admin]').forEach(el => el.classList.toggle('hidden', !esAdmin()));
     if (typeof aplicarModalidad === 'function') aplicarModalidad();    // botón "Fotos de Phoenix" en frío según permiso
     const nombre = document.getElementById('supervisor_nombre');
@@ -5058,6 +5128,124 @@ async function iniciarSesion() {
     if (!prefsForms.api_url && window.API_URL_DEFECTO) prefsForms.api_url = window.API_URL_DEFECTO;
     aplicarPermisos();
     if (!prefsForms.api_sesion || !usuarioActual) mostrarLogin('');
+}
+
+
+// core/funciones.js — Funciones (botones y acciones) de cada módulo que el administrador enciende por usuario.
+// El catálogo y las reglas viven en apps_script/15_Usuarios.gs (bloque <funciones>); build.py los copia aquí.
+// REGLA: una función nueva se agrega primero en ese catálogo, SIN `antes`: nace apagada para todos. Su botón pregunta aquí:
+//     funcionPermitida('ruta.fotos') ? `<button …>` : ''
+// <funciones> build.py copia este bloque a la app (core/funciones.js): una sola versión para los dos lados
+/* ---------- Funciones de cada módulo ----------
+   REGLA (Fernando, 28/12/2026): toda función nueva (botón, acción, descarga) se agrega AQUÍ y nace APAGADA para todos,
+   hasta que el administrador la enciende por usuario. Sale solo: una función nueva NO lleva `antes`.
+     n: nombre · g: grupo en la ventana · d: explicación corta · con: conexión que necesita ('phoenix' | 'sgs') · mod: otro módulo que necesita
+     sensible: apagada al crear un usuario · admin: también la tiene el administrador (solo en funciones nuevas)
+     antes: SOLO las 47 del 28/12/2026: casillas que la daban hasta entonces ([] = venía con el módulo). Así quien ya
+            existía conserva lo mismo hasta que se le guarden sus funciones. tests/funciones.test.js impide agregar más.
+   Apagar "Llamar" oculta solo el botón: el número puede seguir a la vista en otro lado (decisión de Fernando). */
+const FUNCIONES_ = {
+  ruta: {
+    buscar: { n: 'Buscar en Phoenix', g: 'Traer las órdenes', d: 'Filtros por fecha, empresa, zona y estado', con: 'phoenix', antes: ['phoenix'] },
+    pegar: { n: 'Pegar filas', g: 'Traer las órdenes', d: 'Copiadas a mano desde Phoenix', antes: [] },
+    cliente: { n: 'Llamar al cliente', g: 'En cada OT · contacto', d: 'Ícono de teléfono junto a la OT', antes: [] },
+    tecnico: { n: 'Llamar al técnico', g: 'En cada OT · contacto', d: 'Casco: llamada y WhatsApp', antes: [] },
+    celular: { n: 'Registrar el celular del técnico', g: 'En cada OT · contacto', d: 'Agregar o cambiar; queda para todos', antes: [] },
+    telegram: { n: 'Buscar al técnico en Telegram', g: 'En cada OT · contacto', d: 'Copia el nombre y abre el buscador', antes: [] },
+    fotos: { n: 'Fotos', g: 'En cada OT · consulta', d: 'Las que subió la cuadrilla', con: 'phoenix', antes: ['phoenix'] },
+    historial: { n: 'Historial del cliente', g: 'En cada OT · consulta', d: 'Todas las OT de su pedido e informe', con: 'phoenix', antes: ['clientes'] },
+    zona: { n: 'Zona de esta OT', g: 'En cada OT · consulta', d: 'Solo alrededor de la orden, sin mover el centro', antes: ['zona'] },
+    llegar: { n: 'Cómo llegar', g: 'En cada OT · consulta', d: 'Abre Google Maps o Waze', antes: [] },
+    plantilla: { n: 'Plantilla', g: 'En cada OT · consulta', d: 'Reporte por WhatsApp o Telegram', antes: [] }
+  },
+  nueva: {
+    traer: { n: 'Traer la OT de Phoenix', g: 'Datos de la OT', d: 'Por número de orden', con: 'phoenix', antes: ['phoenix'] },
+    fotosphx: { n: 'Ver fotos de Phoenix', g: 'Datos de la OT', d: 'En supervisión en frío', con: 'phoenix', antes: ['phoenix'] },
+    galeria: { n: 'Subir fotos de la galería', g: 'Evidencia y resultado', d: 'Apagado: solo cámara', antes: [] },
+    penalizar: { n: 'Registrar penalidades Q-WIN', g: 'Evidencia y resultado', d: 'Paso de penalidades', antes: [] },
+    sgs: { n: 'Crear y enviar en SGS', g: 'Al terminar', d: 'Con la cuenta SGS del supervisor', con: 'sgs', antes: ['sgs'] },
+    enviar: { n: 'Enviar el reporte', g: 'Al terminar', d: 'WhatsApp y Telegram', antes: [] },
+    forms: { n: 'Datos para Forms', g: 'Al terminar', d: 'Copiar campo por campo', antes: [] }
+  },
+  zona: {
+    centro: { n: 'Elegir cualquier centro', g: 'Consulta', d: 'Mi ubicación, un punto o coordenadas', antes: [] },
+    hoy: { n: 'Traer las averías de hoy', g: 'Consulta', d: 'Consulta Phoenix en vivo', con: 'phoenix', antes: ['phoenix'] },
+    vigilar: { n: 'Vigilar zonas', g: 'Consulta', d: 'Guardar zonas para revisarlas', antes: [] },
+    fotos: { n: 'Fotos', g: 'En cada OT', d: 'Las que subió la cuadrilla', con: 'phoenix', antes: ['phoenix'] },
+    cliente: { n: 'Llamar al cliente', g: 'En cada OT', d: 'Botón Llamar de la ficha', antes: [] },
+    llegar: { n: 'Cómo llegar', g: 'En cada OT', d: 'Abre Google Maps o Waze', antes: [] },
+    plantilla: { n: 'Plantilla', g: 'En cada OT', d: 'Reporte por WhatsApp o Telegram', antes: [] },
+    compartir: { n: 'Compartir el informe', g: 'Sacar información', d: 'WhatsApp, Telegram, PDF e imagen', antes: [] },
+    csv: { n: 'Descargar listas', g: 'Sacar información', d: 'OT de la zona e historial de CTO', sensible: true, antes: [] }
+  },
+  historial: {
+    editar: { n: 'Editar', g: 'Cambiar', d: 'Corregir una supervisión propia', mod: 'nueva', antes: ['nueva'] },
+    subsanar: { n: 'Marcar como subsanada', g: 'Cambiar', d: 'Desde el detalle', antes: [] },
+    eliminar: { n: 'Eliminar', g: 'Cambiar', d: 'Borra también observaciones y penalidades', sensible: true, antes: [] },
+    enviar: { n: 'Enviar y copiar reporte', g: 'Sacar información', d: 'WhatsApp y Telegram', antes: [] },
+    forms: { n: 'Datos para Forms y Q-WIN', g: 'Sacar información', d: 'Copiar campo por campo', antes: [] },
+    fotos: { n: 'Descargar fotos', g: 'Sacar información', d: 'Todas las de la supervisión', antes: [] },
+    csv: { n: 'Descargar la lista en CSV', g: 'Sacar información', d: 'Lo que muestra el filtro', sensible: true, antes: [] },
+    sgs: { n: 'Ver mis supervisiones en SGS', g: 'SGS', d: 'Pestaña En SGS y Continuar', con: 'sgs', antes: ['sgs'] },
+    anular: { n: 'Anular en SGS', g: 'SGS', d: 'Solo las creadas por la app', con: 'sgs', sensible: true, antes: ['sgs'] }
+  },
+  pendientes: {
+    subsanar: { n: 'Marcar como subsanada', g: 'En la pantalla', d: 'Botón Subsanado', antes: [] },
+    venc: { n: 'Documentos por vencer', g: 'En la pantalla', d: 'SOAT, licencia y revisión técnica', antes: [] }
+  },
+  maestros: {
+    cuadrillas: { n: 'Cuadrillas', g: 'Qué fichas ve', antes: [] },
+    tecnicos: { n: 'Técnicos', g: 'Qué fichas ve', antes: [] },
+    vehiculos: { n: 'Vehículos', g: 'Qué fichas ve', antes: [] },
+    contratas: { n: 'Contratas', g: 'Qué fichas ve', antes: [] },
+    editar: { n: 'Registrar y editar', g: 'Qué puede hacer', d: 'El cambio lo ven todos', sensible: true, antes: [] },
+    eliminar: { n: 'Eliminar', g: 'Qué puede hacer', d: 'Solo fichas sin supervisiones', sensible: true, antes: [] }
+  },
+  averias: {
+    tasas: { n: 'Tasas por partner y cuadrilla', g: 'En el informe', d: 'Comparación entre cuadrillas', antes: [] },
+    excel: { n: 'Descargar Excel', g: 'En el informe', antes: [] },
+    pdf: { n: 'Descargar PDF', g: 'En el informe', antes: [] }
+  },
+  asistente: {}, qwin: {}, estadisticas: {}   // se encienden o se apagan completos
+};
+const modulosDe_ = u => u.rol === 'admin' ? MODULOS_ADMIN : u.modulos || [];
+// Usuario con funciones propias ya guardadas (la lista puede estar vacía). El administrador no se configura por función.
+const conFunciones_ = u => u.rol !== 'admin' && Array.isArray(u.funciones);
+// El Historial del cliente funcionaba sin la casilla Phoenix: quien lo tenía así conserva la conexión
+const conexionActiva_ = (u, con) => modulosDe_(u).indexOf(con) >= 0 || (con === 'phoenix' && !conFunciones_(u) && modulosDe_(u).indexOf('clientes') >= 0);
+// clave = 'modulo.funcion'. Lo que no está en el catálogo, o es nuevo y nadie lo encendió, es NO
+function tieneFuncion_(u, clave) {
+  const p = String(clave).split('.'), m = p[0], f = (FUNCIONES_[m] || {})[p[1]], mods = modulosDe_(u);
+  if (!f || mods.indexOf(m) < 0 || (f.con && !conexionActiva_(u, f.con)) || (f.mod && mods.indexOf(f.mod) < 0)) return false;
+  if (conFunciones_(u)) return u.funciones.indexOf(clave) >= 0;
+  if (u.rol === 'admin' && f.admin) return true;
+  return !!f.antes && f.antes.every(x => mods.indexOf(x) >= 0);
+}
+// </funciones>
+
+function funcionPermitida(clave) {
+    if (!usuarioActual) return !!MODO_GAS;
+    return tieneFuncion_(usuarioActual, clave);
+}
+const algunaFuncion = (...claves) => claves.some(funcionPermitida);
+// Usuario al que ya se le guardaron sus funciones. Los demás siguen con las casillas de siempre.
+const conFuncionesPropias = () => !!usuarioActual && conFunciones_(usuarioActual);
+
+// El detalle de una supervisión se abre desde muchas pantallas: recién guardada (en Nueva supervisión) valen las funciones
+// de Nueva; desde cualquier otra, las de Supervisiones.
+function accionDetalle(f) {
+    if (!conFuncionesPropias()) return true;
+    return funcionPermitida((pantallaActual === 'nueva' && FUNCIONES_.nueva[f] ? 'nueva.' : 'historial.') + f);
+}
+const puedeSubsanar = () => !conFuncionesPropias() || funcionPermitida(pantallaActual === 'pendientes' ? 'pendientes.subsanar' : 'historial.subsanar');
+const puedeFotosPhx = () => algunaFuncion('ruta.fotos', 'zona.fotos', 'nueva.fotosphx');
+
+// Zona: con el módulo valen sus funciones. Quien solo tiene "Zona de esta OT" la abre desde una orden, con el centro fijo,
+// y en cada punto usa lo mismo que en Buscar órdenes.
+const DE_OT_EN_ZONA = ['fotos', 'cliente', 'llegar', 'plantilla'];
+function funcionZona(f) {
+    if (moduloPermitido('zona')) return funcionPermitida('zona.' + f);
+    return DE_OT_EN_ZONA.includes(f) && funcionPermitida('ruta.' + f);
 }
 
 
@@ -5341,10 +5529,10 @@ const PANTALLAS = {
     historial:    { vista: 'historial', titulo: 'Supervisiones', seccion: 'Seguimiento', icono: 'list-checks', contador: 'sgs', modulo: 'historial' },
     pendientes:   { vista: 'pendientes', titulo: 'Pendientes', seccion: 'Seguimiento', icono: 'clock', contador: 'pend' , modulo: 'pendientes' },
     qwin:         { vista: 'qwin', titulo: 'Penalidades Q-WIN', seccion: 'Seguimiento', icono: 'scale' , modulo: 'qwin' },
-    cuadrillas:   { vista: 'tecnicos', modo: 'cuadrillas', titulo: 'Cuadrillas', seccion: 'Maestros', icono: 'users' , modulo: 'maestros' },
-    tecnicos:     { vista: 'tecnicos', modo: 'tecnicos', titulo: 'Técnicos', seccion: 'Maestros', icono: 'contact' , modulo: 'maestros' },
-    vehiculos:    { vista: 'tecnicos', modo: 'vehiculos', titulo: 'Vehículos', seccion: 'Maestros', icono: 'truck' , modulo: 'maestros' },
-    contratas:    { vista: 'tecnicos', modo: 'contratas', titulo: 'Contratas', seccion: 'Maestros', icono: 'building-2' , modulo: 'maestros' },
+    cuadrillas:   { vista: 'tecnicos', modo: 'cuadrillas', titulo: 'Cuadrillas', seccion: 'Maestros', icono: 'users' , modulo: 'maestros', funcion: 'maestros.cuadrillas' },
+    tecnicos:     { vista: 'tecnicos', modo: 'tecnicos', titulo: 'Técnicos', seccion: 'Maestros', icono: 'contact' , modulo: 'maestros', funcion: 'maestros.tecnicos' },
+    vehiculos:    { vista: 'tecnicos', modo: 'vehiculos', titulo: 'Vehículos', seccion: 'Maestros', icono: 'truck' , modulo: 'maestros', funcion: 'maestros.vehiculos' },
+    contratas:    { vista: 'tecnicos', modo: 'contratas', titulo: 'Contratas', seccion: 'Maestros', icono: 'building-2' , modulo: 'maestros', funcion: 'maestros.contratas' },
     estadisticas: { vista: 'estadisticas', titulo: 'Métricas', seccion: 'Análisis', icono: 'bar-chart-3' , modulo: 'estadisticas' },
     averias:      { vista: 'averias', titulo: 'Estudio de averías', seccion: 'Análisis', icono: 'activity', modulo: 'averias' },
     perfil:       { vista: 'config', titulo: 'Mi perfil', seccion: 'Ajustes', icono: 'user-round' },
@@ -5378,7 +5566,7 @@ function renderMenu() {
     if (!nav) return;
     const contadores = { pend: new Set(observaciones.filter(o => o.estado !== 'Subsanado').map(o => `${o.supervision_id}|${o.item}|${o.dni || o.tecnico}`)).size, sgs: typeof sgsAbiertasN !== 'undefined' ? sgsAbiertasN : 0, apk: typeof apkHayNueva !== 'undefined' && apkHayNueva ? 1 : 0 };
     nav.innerHTML = SECCIONES.map(sec => {
-        const items = Object.entries(PANTALLAS).filter(([k, p]) => p.seccion === sec && pantallaPermitida(k));
+        const items = Object.entries(PANTALLAS).filter(([k, p]) => p.seccion === sec && pantallaPermitida(k) && (k !== 'zona' || moduloPermitido('zona')));
         if (sec === 'Administración') items.sort((a, b) => ADMINISTRACION.indexOf(a[0]) - ADMINISTRACION.indexOf(b[0]));
         if (!items.length) return '';
         const activa = items.some(([k]) => k === pantallaActual);
@@ -5697,7 +5885,7 @@ function listaObservaciones(obs) {
                 <p class="text-[12px] text-slate-500">${esc(o.tecnico || '')} · OT ${esc(o.nro_orden || '-')} · ${esc(o.fecha || '')}${o.qwin || o.tipo === 'Penalizada' ? ' · ' + chipEstado('qwin') : ''}${ok && o.fecha_subsanado ? ' · subsanado ' + esc(o.fecha_subsanado) : ''}</p>
             </div>
             ${ok ? '' : chipDias(diasDesdeFecha(o.fecha))}
-            <button type="button" onclick="cambiarObsEnFicha('${escJs(o.id)}')" title="Cambiar estado" class="shrink-0 text-xs font-semibold rounded-lg px-3 py-2 border ${ok ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-amber-300 text-amber-800'}">${ok ? '✓ Subsanado' : 'Marcar subsanado'}</button>
+            ${puedeSubsanar() ? `<button type="button" onclick="cambiarObsEnFicha('${escJs(o.id)}')" title="Cambiar estado" class="shrink-0 text-xs font-semibold rounded-lg px-3 py-2 border ${ok ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-amber-300 text-amber-800'}">${ok ? '✓ Subsanado' : 'Marcar subsanado'}</button>` : ok ? chipEstado('subsanado') : ''}
         </div>`;
     }).join('');
 }
@@ -6155,7 +6343,7 @@ function pintarResumenOrden() {
             ${lugar ? `<p class="text-[13px] text-slate-600 break-words">${esc(lugar)}</p>` : ''}
             ${extra ? `<p class="text-[13px] text-slate-500 break-words">${esc(extra)}</p>` : ''}
             <p class="text-[13px] mt-0.5 ${gps ? 'text-emerald-700' : 'text-amber-700'}">${gps ? '<i data-lucide="map-pin" class="ico"></i> Con ubicación GPS' : '<i data-lucide="triangle-alert" class="ico"></i> Sin GPS: agrégalo en Editar'}</p>
-            ${typeof puedeSgs === 'function' && puedeSgs() ? '<p class="mt-0.5 text-[11px] font-semibold text-orange-700/80">↳ campos SGS: OT, ticket, pedido, cliente, DNI, distrito, dirección y GPS (en Editar se ve cada uno)</p>' : ''}
+            ${puedeSgsNueva() ? '<p class="mt-0.5 text-[11px] font-semibold text-orange-700/80">↳ campos SGS: OT, ticket, pedido, cliente, DNI, distrito, dirección y GPS (en Editar se ve cada uno)</p>' : ''}
         </div>
         <button type="button" onclick="editarOrden()" class="shrink-0 min-h-[44px] px-3.5 rounded-xl bg-white border border-slate-300 text-sm font-semibold text-slate-700"><i data-lucide="pencil" class="ico"></i> Editar</button>
     </div>`;
@@ -6172,7 +6360,7 @@ function editarOrden() {
 // Después de traer de Phoenix o extraer la fila pegada
 function ordenCargada() {
     ordenEditando = false;
-    if (puedePhoenixRuta()) mostrarPegado(false);
+    if (funcionPermitida('nueva.traer')) mostrarPegado(false);
     pintarResumenOrden();
 }
 
@@ -6258,7 +6446,7 @@ function cambiarPrefNavegacion(valor) {
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-27 04:23';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-28 07:02';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -6342,6 +6530,7 @@ function abrirEnChrome() {
 
 // Abre el selector de archivos/cámara del celular y, si no se abre (no pasa a otra pantalla), explica por qué
 function abrirSelector(inputId, que) {
+    if (que === 'galeria' && /^(doc-)?foto-input$/.test(inputId) && !funcionPermitida('nueva.galeria')) { mostrarToast('Tu usuario solo puede usar la cámara'); return; }
     if (entornoApp().tipo === 'webview') { mostrarAyudaPermisos(que); return; }
     const input = document.getElementById(inputId);
     let salio = false;
@@ -7480,13 +7669,13 @@ function aplicarModalidad() {
     const mostrar = (id, si) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', !si); };
     mostrar('checklist-frio', frio);
     // SGS pide el DNI del técnico líder también en frío: con SGS se ve el personal (sin documentos ni unidad)
-    const sgsFrio = frio && typeof puedeSgs === 'function' && puedeSgs();
+    const sgsFrio = frio && puedeSgsNueva();
     mostrar('cuadrilla-caliente', !frio || sgsFrio);
     const cc = document.getElementById('cuadrilla-caliente');
     if (cc) cc.classList.toggle('modo-frio', sgsFrio);
     if (typeof marcarRequeridosSgs === 'function') { marcarRequeridosSgs(); if (typeof traerRequisitosSgs === 'function') traerRequisitosSgs(); }
     mostrar('cuadrilla-frio', frio);
-    mostrar('fotos-frio', frio && typeof puedePhoenixRuta === 'function' && puedePhoenixRuta());
+    mostrar('fotos-frio', frio && funcionPermitida('nueva.fotosphx'));
     const desc = document.getElementById('paso2-desc');
     if (desc) desc.textContent = frio
         ? 'En frío: solo la cuadrilla. Técnicos y movilidad se completan cuando la supervises en caliente.'
@@ -7500,7 +7689,7 @@ function pintarNotaFrio() {
     const v = id => document.getElementById(id).value.trim();
     const datos = [v('contrata') && `Contrata <b>${esc(v('contrata'))}</b>`, v('movil') && `Móvil <b>${esc(v('movil'))}</b>`,
         v('tec1_nombre') && esc(v('tec1_nombre')), v('tipo_cuadrilla') === '2' && v('tec2_nombre') && esc(v('tec2_nombre'))].filter(Boolean);
-    const conSgs = typeof puedeSgs === 'function' && puedeSgs();
+    const conSgs = puedeSgsNueva();
     nota.innerHTML = (conSgs
         ? `<i data-lucide="snowflake" class="ico"></i> <b>Supervisión en frío</b>: SGS pide el <b>técnico líder (T1) con su documento</b>; el T2 es opcional. Documentos y movilidad no aplican.`
         : `<i data-lucide="snowflake" class="ico"></i> <b>Supervisión en frío</b>: no se piden técnicos, documentos ni movilidad; quedan <b>sin verificar (pendientes)</b>.`)
@@ -7548,7 +7737,7 @@ function renderDocFotos() {
             : `<div class="flex items-center gap-2 rounded-lg pl-2.5 pr-1 py-1 border border-dashed ${negativo ? 'border-red-300 bg-red-50' : 'border-slate-300 bg-white'}">
                    <span class="flex-1 min-w-0 text-[12px] leading-tight font-semibold ${negativo ? 'text-red-700' : 'text-slate-600'}">Foto ${esc(etiqueta)} <span class="font-normal text-slate-400">(opcional${!negativo && typeof DOC_VENCE !== 'undefined' && DOC_VENCE[clave] ? ' · lee la fecha de vencimiento' : ''})</span></span>
                    <button type="button" onclick="adjuntarDocFoto('${clave}', true)" aria-label="Tomar foto" class="shrink-0 w-11 h-10 rounded-md bg-blue-600 text-white text-base"><i data-lucide="camera" class="ico"></i></button>
-                   <button type="button" onclick="adjuntarDocFoto('${clave}', false)" aria-label="Subir de la galería" class="shrink-0 w-11 h-10 rounded-md bg-slate-100 text-slate-700 border border-slate-300 text-base"><i data-lucide="image" class="ico"></i></button>
+                   ${funcionPermitida('nueva.galeria') ? `<button type="button" onclick="adjuntarDocFoto('${clave}', false)" aria-label="Subir de la galería" class="shrink-0 w-11 h-10 rounded-md bg-slate-100 text-slate-700 border border-slate-300 text-base"><i data-lucide="image" class="ico"></i></button>` : ''}
                </div>`;
     });
 }
@@ -7753,7 +7942,7 @@ function renderItemAcordeon(catKey, itemName, idx) {
             </button>
 
             <div id="panel_${itemId}" class="hidden bg-red-50/40 border-t border-slate-200 p-3 space-y-2.5">
-                <button type="button" onclick="consultarSobre('${catKey}', '${itemName.replace(/'/g, "\\'")}')" class="text-[12px] font-semibold text-blue-700 underline"><i data-lucide="book-open" class="ico"></i> ¿Qué dice la norma? (asistente)</button>
+                <button type="button" data-modulo-req="asistente" onclick="consultarSobre('${catKey}', '${itemName.replace(/'/g, "\\'")}')" class="${moduloPermitido('asistente') ? '' : 'hidden '}text-[12px] font-semibold text-blue-700 underline"><i data-lucide="book-open" class="ico"></i> ¿Qué dice la norma? (asistente)</button>
                 ${mostrarAplica ? `
                 <div class="flex items-center justify-between bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
                     <span class="text-[12px] font-semibold text-slate-600">¿A quién corresponde esta falta?</span>
@@ -8012,7 +8201,7 @@ function renderObsLibres() {
                 <span class="font-bold text-sky-800">${esc(o.tema)}</span> <span class="text-slate-400">· ${esc(o.aplica)}</span>
                 <p class="text-slate-700">${esc(o.texto)}</p>
             </div>
-            <button type="button" onclick="penalizarObsLibre(${i})" class="text-[12px] font-bold text-red-600 border border-red-200 hover:bg-red-50 rounded-md px-2 py-1 shrink-0" title="Enviar a Q-WIN"><i data-lucide="gavel" class="ico"></i> Penalizar</button>
+            ${funcionPermitida('nueva.penalizar') ? `<button type="button" onclick="penalizarObsLibre(${i})" class="text-[12px] font-bold text-red-600 border border-red-200 hover:bg-red-50 rounded-md px-2 py-1 shrink-0" title="Enviar a Q-WIN"><i data-lucide="gavel" class="ico"></i> Penalizar</button>` : ''}
             <button type="button" onclick="quitarObsLibre(${i})" aria-label="Quitar la observación" class="text-slate-400 hover:text-red-600 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>`).join('');
     lucide.createIcons();
@@ -9081,7 +9270,7 @@ function usarDatosFotocheck(n, dni, nombre, yaEstaba = false, desdeBoton = true)
 // inspeccion/qwin.js — Paso 6: penalidades Q-WIN (sugerencias, reincidencia) y panel de copiado.
 
 function toggleQwinBox() {
-    document.getElementById('qwin-box').classList.toggle('hidden', !document.getElementById('enviado_qwin').checked);
+    document.getElementById('qwin-box').classList.toggle('hidden', !document.getElementById('enviado_qwin').checked || !funcionPermitida('nueva.penalizar'));
     recalcularDictamen();
 }
 
@@ -9402,7 +9591,7 @@ function validarAntesDeGuardar() {
     const t2 = document.getElementById('tipo_cuadrilla').value === '2';
     // DNI de 8 dígitos o CE de 9. Se revisa también en frío (SGS pide el documento del T1)
     const docMal = n => (n === 1 ? 'Técnico 1' : 'Técnico 2') + ': ' + ((document.getElementById(`tec${n}_tipodoc`) || {}).value === 'CE' ? 'el CE debe tener 9 dígitos' : 'el DNI debe tener 8 dígitos');
-    if (!esFrio() || (typeof puedeSgs === 'function' && puedeSgs())) {
+    if (!esFrio() || puedeSgsNueva()) {
         if (v('tec1_dni') && !docValido(v('tec1_dni'))) err.push(['tec1_dni', docMal(1)]);
         if (t2 && v('tec2_dni') && !docValido(v('tec2_dni'))) err.push(['tec2_dni', docMal(2)]);
     }
@@ -9771,7 +9960,7 @@ function limpiarFormulario(silencio) {
     mostrarErrores([]);
     document.getElementById('ot-aviso').classList.add('hidden');
     ordenEditando = false;
-    if (typeof puedePhoenixRuta === 'function' && puedePhoenixRuta()) mostrarPegado(false);
+    if (funcionPermitida('nueva.traer')) mostrarPegado(false);
     toggleQwinBox();
     cuadrillaPhoenix = '';
     phoenixUltimo = null;
@@ -10186,7 +10375,9 @@ let SGS_POSTVENTA = ['CABLEADO 02 MESH - POSTVENTA', 'CABLEADO 02 MESH + ENTREGA
 
 // Con el módulo y con SU cuenta SGS configurada en Ajustes › Mi cuenta SGS (el servidor lo informa en usuarioActual.sgs)
 const puedeSgs = () => typeof esAdmin === 'function' && !!usuarioActual && usuarioActual.sgs !== false
-    && moduloPermitido('sgs');
+    && moduloPermitido('sgs') && (!conFuncionesPropias() || algunaFuncion('nueva.sgs', 'historial.sgs'));
+const puedeSgsNueva = () => puedeSgs() && (!conFuncionesPropias() || funcionPermitida('nueva.sgs'));      // crear y enviar
+const puedeSgsLista = () => puedeSgs() && (!conFuncionesPropias() || funcionPermitida('historial.sgs'));  // pestaña "En SGS"
 const elS = id => document.getElementById(id);
 const normSgs = s => String(s || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -10241,7 +10432,7 @@ function camposSgsOcultos() {
 // Marca con "SGS *" la etiqueta de cada campo que SGS exige en la modalidad actual
 function marcarRequeridosSgs() {
     document.querySelectorAll('.sgs-req').forEach(x => x.remove());
-    if (!puedeSgs()) return;
+    if (!puedeSgsNueva()) return;
     const frio = typeof esFrio === 'function' && esFrio();
     requisitosSgs(frio).forEach(r => {
         const lab = document.querySelector(`label[for="${r.app}"]`);
@@ -10266,7 +10457,7 @@ const SGS_HINTS = {
     f_tipo_servicio: 'Tipo de servicio (Regular / ZAV)', f_tipo_sup: 'Tipo (GAR → Garantía, VTR → Reiterada)'
 };
 function pintarHintsSgs() {
-    const ver = puedeSgs();
+    const ver = puedeSgsNueva();
     Object.entries(SGS_HINTS).forEach(([id, txt]) => {
         const el = elS(id);
         if (!el) return;
@@ -10361,7 +10552,7 @@ function pintarBloqueSgs() {
 }
 
 function leerSgsForm() {
-    if (!elS('sgs-datos') || !puedeSgs()) return undefined;
+    if (!elS('sgs-datos') || !puedeSgsNueva()) return undefined;
     // Ubicación del supervisor (la última que tomó el celular en esta supervisión, de menos de 2 h)
     const pos = typeof ultimaPos !== 'undefined' && ultimaPos && Date.now() - ultimaPos.t < 2 * 3600000 ? `${ultimaPos.lat},${ultimaPos.lon}` : '';
     return { enviar: !!elS('sgs_enviar').checked, tipo: elS('sgs_tipo').value || '', resultado: elS('sgs_resultado').value.trim(), brevete: elS('sgs_brevete').value, derivacion: (elS('sgs_derivacion') || {}).value || 'Autogestión', gps_sup: pos };
@@ -10435,7 +10626,7 @@ function guardarColaSgs() { if (DB.db) DB.set('colaSgs', colaSgs || []).catch(()
 async function alGuardarEnHojaSgs(item) {
     const id = String(item.payload.fotos_de || (item.payload.supervision && item.payload.supervision.id) || item.payload.supervision_id || '');
     const sup = supervisiones.find(x => String(x.id) === id);
-    if (!sup || !puedeSgs()) return;
+    if (!sup || !puedeSgsNueva()) return;
     const pidio = sup.forms && sup.forms.sgs && sup.forms.sgs.enviar;
     const e = (sup.sgs || {}).estado;
     // Fotos que llegaron después: solo si ya se confirmó la vista previa y en SGS quedó en proceso esperando la foto
@@ -10568,7 +10759,7 @@ let sgsLista = { estado: 'todos', filas: [], pagina: 1, mas: false, contadores: 
 function pintarFuenteHistorial() {
     const caja = elS('hist-fuente');
     if (!caja) return;
-    const ver = puedeSgs();
+    const ver = puedeSgsLista();
     caja.classList.toggle('hidden', !ver);
     if (!ver) histFuente = 'app';
     pintarAvisoSgs();
@@ -10710,7 +10901,7 @@ function pintarAvisoSgs() {
         html = `<div class="bg-blue-50 border border-blue-300 rounded-2xl p-3 space-y-1.5">
             <p class="text-sm font-bold text-blue-900">En SGS queda en proceso la OT ${esc(s.nro_orden || '')} ${esc((s.sgs || {}).codigo || '')}</p>
             <p class="text-[12px] text-blue-900">SGS permite 2 en curso a la vez: con 2 abiertas, la siguiente espera.${(s.sgs.faltan || []).length ? ' <b>Falta:</b> ' + esc(s.sgs.faltan.join(' · ')) : ''}</p>
-            <div class="flex flex-wrap gap-2"><button type="button" onclick="editarSupervision('${escJs(s.id)}')" class="min-h-[40px] px-3 rounded-lg bg-blue-600 text-white text-xs font-bold">Completar en la app</button>
+            <div class="flex flex-wrap gap-2">${puedeEditarSup() ? `<button type="button" onclick="editarSupervision('${escJs(s.id)}')" class="min-h-[40px] px-3 rounded-lg bg-blue-600 text-white text-xs font-bold">Completar en la app</button>` : ''}
             <button type="button" onclick="abrirDetalle('${escJs(s.id)}')" class="min-h-[40px] px-3 rounded-lg border border-blue-300 bg-white text-blue-800 text-xs font-semibold">Ver detalle</button></div>
         </div>`;
     } else if (esperando.length) {
@@ -10811,7 +11002,7 @@ async function cargarVivoSgs() {
     try { sgsVivo = (DB.db && await DB.get('sgsVivo')) || {}; } catch (e) { sgsVivo = {}; }
 }
 function guardarVivoSgs() { if (DB.db && sgsVivo) DB.set('sgsVivo', sgsVivo).catch(() => {}); }
-const vivoSgsEncendido = () => puedeSgs() && !!usuarioActual && usuarioActual.sgs === true && !!elS('sgs_enviar') && elS('sgs_enviar').checked
+const vivoSgsEncendido = () => puedeSgsNueva() && !!usuarioActual && usuarioActual.sgs === true && !!elS('sgs_enviar') && elS('sgs_enviar').checked
     && !(typeof editandoId !== 'undefined' && editandoId);
 const sinFotosSgs = f => { const c = Object.assign({}, f); delete c.nfotos; return JSON.stringify(c); };
 
@@ -10926,7 +11117,7 @@ function pintarVivoSgs() {
     const caja = elS('sgs-vivo');
     if (!caja) return;
     const v = sgsVivo && typeof borradorId !== 'undefined' && borradorId ? sgsVivo[borradorId] : null;
-    if (!v || !puedeSgs()) { caja.classList.add('hidden'); caja.innerHTML = ''; return; }
+    if (!v || !puedeSgsNueva()) { caja.classList.add('hidden'); caja.innerHTML = ''; return; }
     if (v.cierre) v.estado = 'cerrando';
     const hora = ((String(v.desde || '').match(/\b(\d{1,2}:\d{2})/) || [])[1]) || '';
     // Precisión: si SGS la creó más de 2 min después de presionar "Supervisar" (sin turno o sin señal), se muestra la hora real
@@ -11181,7 +11372,7 @@ async function continuarAbiertaSgs(sgsId, orden) {
         if (typeof resultadoEnPantalla === 'function' && resultadoEnPantalla()) nuevaInspeccion();
         irAPaso(1);
         const caja = document.getElementById('phx-ot-nueva');
-        if (caja && typeof traerOrdenPhoenix === 'function' && moduloPermitido('phoenix')) { caja.value = orden; await traerOrdenPhoenix(); }
+        if (caja && typeof traerOrdenPhoenix === 'function' && funcionPermitida('nueva.traer')) { caja.value = orden; await traerOrdenPhoenix(); }
         else { const n = document.getElementById('nro_orden'); if (n) { n.value = orden; n.dispatchEvent(new Event('input', { bubbles: true })); } }
         await aplicarDetalleSgs(sgsId);                            // encima de Phoenix, lo que ya se registró en SGS
         setTimeout(() => iniciarVivoSgs('continuar'), 400);       // encuentra la OT en proceso en SGS y la continúa
@@ -11243,14 +11434,14 @@ function accionesAbiertaSgs(f) {
     const cerrar = f.sup_app ? `<button type="button" onclick="abrirVistaPreviaSgs({ supervision_id: '${escJs(f.sup_app)}', codigo: '${escJs(f.codigo || '')}', desde: '${escJs(String(f.fecha || ''))}' })" class="${b} bg-blue-600 hover:bg-blue-700 text-white">Cerrar ahora</button>` : '';
     const continuar = `<button type="button" onclick="continuarAbiertaSgs('${escJs(String(f.id))}','${escJs(String(f.orden || ''))}')" class="${b} ${f.sup_app ? 'border border-slate-300 bg-white text-slate-700' : 'bg-blue-600 text-white'}">Continuar</button>`;
     return `<div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
-        ${cerrar}${continuar}
-        ${f.de_app ? `<button type="button" onclick="anularSgs('${escJs(String(f.id))}','${escJs(f.codigo || '')}').then(ok => ok && cargarListaSgs(sgsLista.estado))" class="${b} ml-auto text-red-700 bg-white">Anular</button>` : ''}
+        ${puedeSgsNueva() ? cerrar + continuar : ''}
+        ${f.de_app && funcionPermitida('historial.anular') ? `<button type="button" onclick="anularSgs('${escJs(String(f.id))}','${escJs(f.codigo || '')}').then(ok => ok && cargarListaSgs(sgsLista.estado))" class="${b} ml-auto text-red-700 bg-white">Anular</button>` : ''}
     </div>`;
 }
 
 // Fin de jornada (desde las 20:00): si quedan abiertas en SGS, se avisa una vez al día
 async function avisoAbiertasSgs() {
-    if (!puedeSgs() || !usuarioActual || usuarioActual.sgs !== true || !navigator.onLine || !apiConfigurada()) return;
+    if (!puedeSgsLista() || !usuarioActual || usuarioActual.sgs !== true || !navigator.onLine || !apiConfigurada()) return;
     const ahora = new Date(), hoy = ahora.toISOString().slice(0, 10);
     if (ahora.getHours() < 20) return;
     try { if (localStorage.getItem('sgsAvisoAbiertas') === hoy) return; } catch (e) { /* sin almacenamiento */ }
@@ -11266,7 +11457,7 @@ async function avisoAbiertasSgs() {
 /* ---------- Abiertas en SGS a la vista (menú, Supervisiones y Buscar órdenes) ---------- */
 let sgsAbiertasN = 0;
 async function contarAbiertasSgs() {
-    if (!puedeSgs() || !usuarioActual || usuarioActual.sgs !== true || !navigator.onLine || !apiConfigurada()) return;
+    if (!puedeSgsLista() || !usuarioActual || usuarioActual.sgs !== true || !navigator.onLine || !apiConfigurada()) return;
     let r;
     try { r = await llamarApiSinBarra('sgsLista', { estado: 'iniciada', pagina: 1 }); } catch (e) { return; }
     if (!r || !r.ok) return;
@@ -11364,7 +11555,7 @@ async function traerCuadrillaSgs() {
     if (!caja) return;
     const cuad = String((elS('cuadrilla_sel') || {}).value || '').trim(), d1 = String((elS('tec1_dni') || {}).value || '').trim();
     const bloque = elS('bloque-tec2');
-    if (!puedeSgs() || !(cuad || d1)) { caja.classList.add('hidden'); pintarT1Sgs(null); return; }
+    if (!puedeSgsNueva() || !(cuad || d1)) { caja.classList.add('hidden'); pintarT1Sgs(null); return; }
     const k = claveCuadSgs();
     let r = sgsCuadMemo[k];
     // Memoria del día: la cuadrilla encontrada en SGS (T1, su DNI y su apoyo) no se vuelve a pedir hoy
@@ -11641,7 +11832,8 @@ function renderHistorial() {
     const cont = document.getElementById('lista-historial');
     const lista = supervisionesFiltradas();
     const pend = lista.filter(s => esObservada(s) && !s.subsanado).length;
-    document.getElementById('hist-resumen').textContent = `${lista.length} de ${supervisiones.length} supervisión(es)${pend ? ` · ${pend} por subsanar` : ''} · desliza a la derecha para ${puedeEditarSup() ? 'editar o ' : ''}eliminar`;
+    const accionesFila = [puedeEditarSup() && 'editar', funcionPermitida('historial.eliminar') && 'eliminar'].filter(Boolean);
+    document.getElementById('hist-resumen').textContent = `${lista.length} de ${supervisiones.length} supervisión(es)${pend ? ` · ${pend} por subsanar` : ''} ${accionesFila.length ? ' · desliza a la derecha para ' + accionesFila.join(' o ') : ''}`;
 
     if (!lista.length) {
         cont.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-slate-400 border border-slate-200 text-sm">No hay supervisiones con esos filtros.</div>`;
@@ -11654,7 +11846,7 @@ function renderHistorial() {
         <div class="sw relative overflow-hidden rounded-xl">
         <div class="absolute inset-y-0 left-0 flex" style="width:${ANCHO_ACCIONES}px">
             ${!puedeEditarSup() ? '' : `<button type="button" onclick="editarSupervision('${escJs(s.id)}')" class="flex-1 bg-blue-600 text-white text-xs font-bold flex flex-col items-center justify-center gap-0.5"><span class="text-lg leading-none"><i data-lucide="pencil" class="ico"></i></span>Editar</button>`}
-            <button type="button" onclick="eliminarSupervision('${escJs(s.id)}')" class="flex-1 bg-red-600 text-white text-xs font-bold flex flex-col items-center justify-center gap-0.5"><span class="text-lg leading-none"><i data-lucide="trash-2" class="ico"></i></span>Eliminar</button>
+            ${funcionPermitida('historial.eliminar') ? `<button type="button" onclick="eliminarSupervision('${escJs(s.id)}')" class="flex-1 bg-red-600 text-white text-xs font-bold flex flex-col items-center justify-center gap-0.5"><span class="text-lg leading-none"><i data-lucide="trash-2" class="ico"></i></span>Eliminar</button>` : ''}
         </div>
         <button type="button" onclick="tocarFilaHistorial(this, '${escJs(s.id)}')" style="touch-action:pan-y" class="sw-frente relative w-full text-left bg-white rounded-xl border ${esObservada(s) && !s.subsanado ? 'border-amber-300' : 'border-slate-200'} shadow-sm px-3 py-2.5 select-none">
             <div class="flex items-start justify-between gap-2">
@@ -11780,7 +11972,7 @@ function abrirDetalle(id, volverA = '') {
                 ${s.qwin ? '<span class="text-xs font-bold px-2.5 py-1 rounded-full bg-red-600 text-white"><i data-lucide="gavel" class="ico"></i> Q-WIN</span>' : ''}
                 <span class="text-[12px] ${s.sync === 'pendiente' ? 'text-amber-600' : 'text-emerald-600'}">${s.sync === 'pendiente' ? '<i data-lucide="refresh-cw" class="ico"></i> Pendiente de sincronizar' : '<i data-lucide="cloud" class="ico"></i> En Google Sheets'}</span>
             </div>
-            ${typeof puedeSgs === 'function' && puedeSgs() ? `<div id="detalle-sgs" class="bg-white rounded-xl border border-orange-200 p-3">${htmlEstadoSgs(s)}</div>` : ''}
+            ${puedeSgs() && accionDetalle('sgs') ? `<div id="detalle-sgs" class="bg-white rounded-xl border border-orange-200 p-3">${htmlEstadoSgs(s)}</div>` : ''}
 
             ${caja('Orden y cliente', 'file-text', fila('Ticket', s.ticket) + fila('Pedido', s.pedido) + fila('Servicio', s.tipo_servicio) + fila('Estado OT', s.estado_ot)
                 + fila('Cliente', s.cliente) + fila('DNI / RUC', s.dni_cliente) + fila('Teléfono', s.telefono_cliente) + fila('Distrito', s.distrito)
@@ -11836,15 +12028,15 @@ function abrirDetalle(id, volverA = '') {
             })()}
 
             <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap gap-2">
-                ${esObservada(s) ? `<button onclick="toggleSubsanado('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg border ${s.subsanado ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-amber-50 border-amber-300 text-amber-700'}">${s.subsanado ? '<i data-lucide="circle-check" class="ico"></i> Subsanado (desmarcar)' : '<i data-lucide="clock" class="ico"></i> Marcar como subsanado'}</button>` : ''}
-                <button onclick="abrirEnvioDesdeHistorial('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Enviar</button>
-                <button onclick="abrirFormsDesdeHistorial('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i> Forms</button>
-                ${(s.penalidades_qwin || []).length ? `<button onclick="abrirQwinDesdeHistorial('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="gavel" class="w-3.5 h-3.5"></i> Q-WIN</button>` : ''}
-                <button onclick="copiarDesdeHistorial('${escJs(s.id)}', 'whatsapp')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="copy" class="w-3.5 h-3.5"></i> WA</button>
-                <button onclick="copiarDesdeHistorial('${escJs(s.id)}', 'telegram')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="send" class="w-3.5 h-3.5"></i> TG</button>
-                ${fotos.length ? `<button onclick="descargarTodasFotos('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar fotos (${fotos.length})</button>` : ''}
+                ${esObservada(s) && puedeSubsanar() ? `<button onclick="toggleSubsanado('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg border ${s.subsanado ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-amber-50 border-amber-300 text-amber-700'}">${s.subsanado ? '<i data-lucide="circle-check" class="ico"></i> Subsanado (desmarcar)' : '<i data-lucide="clock" class="ico"></i> Marcar como subsanado'}</button>` : ''}
+                ${accionDetalle('enviar') ? `<button onclick="abrirEnvioDesdeHistorial('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Enviar</button>` : ''}
+                ${accionDetalle('forms') ? `<button onclick="abrirFormsDesdeHistorial('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i> Forms</button>` : ''}
+                ${(s.penalidades_qwin || []).length && accionDetalle('forms') ? `<button onclick="abrirQwinDesdeHistorial('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="gavel" class="w-3.5 h-3.5"></i> Q-WIN</button>` : ''}
+                ${accionDetalle('enviar') ? `<button onclick="copiarDesdeHistorial('${escJs(s.id)}', 'whatsapp')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="copy" class="w-3.5 h-3.5"></i> WA</button>` : ''}
+                ${accionDetalle('enviar') ? `<button onclick="copiarDesdeHistorial('${escJs(s.id)}', 'telegram')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="send" class="w-3.5 h-3.5"></i> TG</button>` : ''}
+                ${fotos.length && accionDetalle('fotos') ? `<button onclick="descargarTodasFotos('${escJs(s.id)}')" class="text-xs font-semibold px-3 py-2 rounded-lg flex items-center gap-1 bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar fotos (${fotos.length})</button>` : ''}
                 ${puedeEditarSup() ? `<button onclick="editarSupervision('${escJs(s.id)}')" class="bg-blue-600 text-xs font-semibold px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="pencil" class="ico"></i> Editar</button>` : ''}
-                <button onclick="eliminarSupervision('${escJs(s.id)}')" class="bg-white border border-red-300 text-red-700 text-xs font-semibold px-3 py-2 rounded-lg"><i data-lucide="trash-2" class="ico"></i> Eliminar</button>
+                ${funcionPermitida('historial.eliminar') ? `<button onclick="eliminarSupervision('${escJs(s.id)}')" class="bg-white border border-red-300 text-red-700 text-xs font-semibold px-3 py-2 rounded-lg"><i data-lucide="trash-2" class="ico"></i> Eliminar</button>` : ''}
             </div>
         </div>`;
     document.getElementById('detalle-modal').classList.remove('hidden');
@@ -12147,6 +12339,7 @@ function tocarFilaHistorial(el, id) {
 
 // ---------- Eliminar ----------
 async function eliminarSupervision(id) {
+    if (!funcionPermitida('historial.eliminar')) { mostrarToast('No tienes acceso para eliminar supervisiones'); return; }
     const s = supervisiones.find(x => mismoId(x.id, id));
     if (!s) return;
     const nFotos = fotosDeSupervision(s).length;
@@ -12179,9 +12372,9 @@ function copiaParaEditar() {
 }
 
 // Edita quien supervisa (abre el formulario de supervisión); el administrador revisa, no reescribe
-const puedeEditarSup = () => pantallaPermitida('nueva');
+const puedeEditarSup = () => conFuncionesPropias() ? funcionPermitida('historial.editar') : pantallaPermitida('nueva');
 function editarSupervision(id) {
-    if (!puedeEditarSup()) { mostrarToast('La supervisión la edita quien la registró'); return; }
+    if (!puedeEditarSup()) { mostrarToast(esAdmin() ? 'La supervisión la edita quien la registró' : 'No tienes acceso para editar supervisiones'); return; }
     const s = supervisiones.find(x => mismoId(x.id, id));
     if (!s) return;
     const cargar = async () => {
@@ -12870,13 +13063,14 @@ function cambiarModoFichas(modo) {
         const on = b.dataset.modoFichas === modo;
         b.className = `min-w-0 min-h-[44px] px-1 sm:px-3 py-1.5 sm:py-2 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 rounded-lg text-xs font-bold transition ${on ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-700'}`;
         b.setAttribute('aria-pressed', on);
+        if (!pantallaPermitida(b.dataset.modoFichas)) b.classList.add('hidden');
     });
     const ph = { tecnicos: 'Buscar técnico…', cuadrillas: 'Buscar cuadrilla…', vehiculos: 'Buscar placa…', contratas: 'Buscar contrata…' };
     document.getElementById('filtro-tec').placeholder = ph[modo];
     // "+" registra según la lista (las contratas salen de las supervisiones: no se registran a mano)
     const nuevo = document.getElementById('btn-nuevo-maestro');
     if (nuevo) {
-        nuevo.classList.toggle('hidden', modo === 'contratas');
+        nuevo.classList.toggle('hidden', modo === 'contratas' || !funcionPermitida('maestros.editar'));
         nuevo.setAttribute('aria-label', 'Registrar ' + ({ tecnicos: 'técnico', cuadrillas: 'cuadrilla', vehiculos: 'vehículo' }[modo] || ''));
         nuevo.title = nuevo.getAttribute('aria-label');
     }
@@ -13201,7 +13395,7 @@ function mostrarResumenCuadrilla(c) {
                 </div>
                 <div class="shrink-0 flex flex-col gap-1">
                     <button type="button" onclick="abrirCuadrilla('${escJs(c.clave)}')" class="min-h-[44px] text-[13px] font-semibold text-blue-700 border border-blue-200 bg-white rounded-lg px-3">Ficha</button>
-                    <button type="button" onclick="abrirEditorMaestro('cua', '${escJs(c.clave)}')" class="min-h-[44px] text-[13px] font-semibold text-slate-700 border border-slate-300 bg-white rounded-lg px-3"><i data-lucide="pencil" class="ico"></i> Cambiar</button>
+                    ${funcionPermitida('maestros.editar') ? `<button type="button" onclick="abrirEditorMaestro('cua', '${escJs(c.clave)}')" class="min-h-[44px] text-[13px] font-semibold text-slate-700 border border-slate-300 bg-white rounded-lg px-3"><i data-lucide="pencil" class="ico"></i> Cambiar</button>` : ''}
                 </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -13423,11 +13617,12 @@ function datosCuadrilla(c) {
 function accionesMaestro(tipo, clave, nSups, nObs = 0) {
     const partes = [nSups && plural(nSups, 'supervisión', 'supervisiones'), nObs && plural(nObs, 'observación', 'observaciones')].filter(Boolean);
     const bloqueo = partes.length ? `No se puede eliminar: tiene ${partes.join(' y ')}` : '';
-    // Opciones del menú ⋯ de la ficha
-    return `<button type="button" onclick="irDesdeVista(() => abrirEditorMaestro('${tipo}', '${escJs(clave)}'))" class="w-full text-left min-h-[44px] px-3 rounded-lg text-sm font-semibold text-slate-800 hover:bg-slate-100"><i data-lucide="pencil" class="ico"></i> Editar datos</button>
-        ${bloqueo
+    // Opciones del menú ⋯ de la ficha: solo las que puede usar (la ficha también se abre desde Supervisiones o Pendientes)
+    const editar = funcionPermitida('maestros.editar') ? `<button type="button" onclick="irDesdeVista(() => abrirEditorMaestro('${tipo}', '${escJs(clave)}'))" class="w-full text-left min-h-[44px] px-3 rounded-lg text-sm font-semibold text-slate-800 hover:bg-slate-100"><i data-lucide="pencil" class="ico"></i> Editar datos</button>` : '';
+    const eliminar = !funcionPermitida('maestros.eliminar') ? '' : `${bloqueo
             ? `<div class="px-3 py-2 rounded-lg bg-slate-50"><p class="text-sm font-semibold text-slate-400"><i data-lucide="trash-2" class="ico"></i> Eliminar</p><p class="text-[12px] text-slate-500">${esc(bloqueo)}</p></div>`
             : `<button type="button" onclick="eliminarMaestro('${tipo}', '${escJs(clave)}')" class="w-full text-left min-h-[44px] px-3 rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50"><i data-lucide="trash-2" class="ico"></i> Eliminar</button>`}`;
+    return editar + eliminar;
 }
 
 // El "+ Registrar" ahora está junto al buscador (vista-tecnicos.html): las listas ya no lo repiten
@@ -13455,6 +13650,7 @@ const OPC_REV = [['', 'Sin verificar'], ['Vigente', 'Vigente'], ['Vencida/No tie
 let editorMaestro = null;   // { tipo, clave, nuevo }
 
 function abrirEditorMaestro(tipo, clave) {
+    if (!funcionPermitida('maestros.editar')) { mostrarToast('No tienes acceso para editar Maestros'); return; }
     inicioVista();
     const nuevo = !clave;
     editorMaestro = { tipo, clave, nuevo };
@@ -13830,6 +14026,7 @@ function verTabAsistente(tab) {
 
 // Desde el checklist: "¿Qué dice la norma?" sobre un elemento con falla
 function consultarSobre(catKey, itemName) {
+    if (!moduloPermitido('asistente')) { mostrarToast('No tienes acceso al Asistente'); return; }
     const marcadas = [...document.querySelectorAll(`input[name="falla_${catKey}"]:checked`)].filter(cb => cb.dataset.item === itemName).map(cb => cb.value);
     const texto = `${itemName}: ${marcadas.length ? marcadas.join(', ') : 'falla encontrada'}`;
     irA('asistente');
@@ -13896,7 +14093,7 @@ function legiblePen(t) {
 const TONO_GRAV = { 'Media': 'media', 'Grave': 'grave', 'Muy grave': 'muy' };
 
 function botonAgregarPen(sub, principal, enDuda) {
-    if (!moduloPermitido('nueva')) return '';   // el administrador no supervisa
+    if (!funcionPermitida('nueva.penalizar')) return '';   // el administrador no supervisa
     const i = ultimaConsulta.qwin.findIndex(x => x.sub === sub);
     if (i < 0) return '';
     const ya = penActuales.some(x => x.sub === sub);
@@ -13960,7 +14157,7 @@ function pintarResultadoAsistente(cargando) {
 
 function agregarPenalidadDesdeAsistente(i) {
     const x = ultimaConsulta && ultimaConsulta.qwin[i];
-    if (!x || !moduloPermitido('nueva')) return;
+    if (!x || !funcionPermitida('nueva.penalizar')) return;
     const chk = document.getElementById('enviado_qwin');
     if (!chk.checked) { chk.checked = true; toggleQwinBox(); }
     agregarPenalidad({ grav: x.grav, motivo: x.motivo, sub: x.sub, origen: 'Asistente: ' + ultimaConsulta.pregunta.slice(0, 80) });
@@ -14243,7 +14440,7 @@ function llenarSelectContratas(id, lista) {
 /* ---------- Pendientes: agrupadas por cuadrilla, con días de antigüedad ---------- */
 function renderVencimientos() {
     const caja = document.getElementById('pend-vencimientos');
-    const docs = documentosPorVencer();
+    const docs = funcionPermitida('pendientes.venc') ? documentosPorVencer() : [];
     caja.innerHTML = docs.length ? `
         <div class="bg-white rounded-2xl border-2 border-red-200 shadow-sm overflow-hidden">
             <p class="px-4 py-2.5 bg-red-50 text-sm font-bold text-red-800 border-b border-red-200">Documentos vencidos o por vencer (15 días) · ${docs.length}</p>
@@ -14338,7 +14535,7 @@ function renderPendientes() {
                     <div class="flex items-center gap-2 shrink-0">
                         <span class="text-[12px] font-bold px-2 py-1 rounded-full ${colorDias(dias)}">${dias === null ? '—' : dias === 0 ? 'hoy' : dias + ' d'}</span>
                         ${s.id ? `<button type="button" onclick="abrirDetalle('${escJs(s.id)}')" class="text-xs font-semibold text-slate-700 border border-slate-300 rounded-lg px-3 py-2">Detalle</button>` : ''}
-                        <button type="button" onclick="subsanarDesdeLista('${escJs((ids || [o.id]).join(','))}')" class="text-xs font-semibold rounded-lg px-3 py-2 bg-blue-50 border border-blue-200 text-blue-700">✓ Subsanado</button>
+                        ${puedeSubsanar() ? `<button type="button" onclick="subsanarDesdeLista('${escJs((ids || [o.id]).join(','))}')" class="text-xs font-semibold rounded-lg px-3 py-2 bg-blue-50 border border-blue-200 text-blue-700">✓ Subsanado</button>` : ''}
                     </div>
                 </div>`).join('')}
             </div>
@@ -14754,16 +14951,20 @@ document.getElementById('ruta-modos').addEventListener('keydown', e => {
     document.getElementById('tab-ruta-' + rutaModoEntrada).focus();
 });
 
-// Buscar en Phoenix: módulo "phoenix" (el administrador lo tiene siempre)
-// Estricto: sin usuario identificado no se muestra (usa la cuenta de WIN del administrador)
+// Conexión Phoenix (usa la cuenta de WIN del administrador). Estricto: sin usuario identificado no hay acceso.
+// Lo que se puede hacer con ella lo dice cada función: ruta.buscar, ruta.fotos, nueva.traer…
 const puedePhoenixRuta = () => typeof moduloPermitido === 'function' && !!usuarioActual && moduloPermitido('phoenix');
+const puedeBuscarPhx = () => !!usuarioActual && funcionPermitida('ruta.buscar');
 
 function modoEntradaRuta(modo, manual) {
     if (manual) rutaModoElegido = true;
-    if (modo === 'phoenix' && !puedePhoenixRuta()) modo = 'pegar';
+    const buscar = puedeBuscarPhx(), pegar = funcionPermitida('ruta.pegar');
+    if (modo === 'phoenix' && !buscar) modo = 'pegar';
+    if (modo === 'pegar' && !pegar && buscar) modo = 'phoenix';
     rutaModoEntrada = modo;
-    elR('phx-panel').classList.toggle('hidden', modo !== 'phoenix');
-    elR('ruta-pegar').classList.toggle('hidden', modo !== 'pegar');
+    elR('phx-panel').classList.toggle('hidden', modo !== 'phoenix' || !buscar);
+    elR('ruta-pegar').classList.toggle('hidden', modo !== 'pegar' || !pegar);
+    elR('ruta-sin-entrada').classList.toggle('hidden', buscar || pegar);
     pintarSegmento('[data-modo-ruta]', modo);
     if (modo === 'phoenix' && typeof abrirPanelPhoenix === 'function') abrirPanelPhoenix(true);
 }
@@ -14807,12 +15008,12 @@ async function actualizarRuta() {
     if (ic) ic.classList.add('girador');
     try {
         if (!navigator.onLine && rutaOrdenes.length) { mostrarToast(`Sin conexión: los estados son de las ${rutaInfo.hora}`); return; }
-        if ((rutaInfo.fuente === 'phoenix' || (rutaOrdenes.length && !rutaInfo.manual && puedePhoenixRuta())) && typeof buscarEnPhoenix === 'function') {
+        if ((rutaInfo.fuente === 'phoenix' || (rutaOrdenes.length && !rutaInfo.manual && puedeBuscarPhx())) && typeof buscarEnPhoenix === 'function') {
             actualizandoRutaPhx = true;
             try { return await buscarEnPhoenix(); } finally { actualizandoRutaPhx = false; }
         }
         if (!rutaOrdenes.length) return await procesarRuta(rutaUltimoTexto || undefined);
-        mostrarToast(`Son órdenes pegadas: su estado es de las ${rutaInfo.hora}. ${puedePhoenixRuta() ? 'Toca el lápiz para buscar en Phoenix con filtros' : 'Cópialas otra vez de Phoenix para actualizarlo'}`);
+        mostrarToast(`Son órdenes pegadas: su estado es de las ${rutaInfo.hora}. ${puedeBuscarPhx() ? 'Toca el lápiz para buscar en Phoenix con filtros' : 'Cópialas otra vez de Phoenix para actualizarlo'}`);
         return await armarRuta(rutaOrdenes, rutaInfo);      // recalcula ubicación e historial, con la hora real de los datos
     } finally { if (b) b.disabled = false; if (ic) ic.classList.remove('girador'); }
 }
@@ -14911,24 +15112,26 @@ function accionesRutaHtml(o, i, grande) {
         ? `shrink-0 w-[3.6rem] ${alto} rounded-lg bg-white border border-slate-300 text-slate-700 text-[12px] font-semibold flex flex-col items-center justify-center gap-0.5`
         : `flex-1 px-2 ${alto} rounded-lg bg-white border border-slate-300 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1`;
     // Fotos que subió la cuadrilla en Phoenix (tareas finalizadas): solo con acceso a Phoenix y N° de OT
-    const fotos = d.orden && typeof abrirFotosPhoenix === 'function' && puedePhoenixRuta()
+    const fotos = d.orden && typeof abrirFotosPhoenix === 'function' && funcionPermitida('ruta.fotos')
         ? `<button type="button" onclick="event.stopPropagation(); abrirFotosPhoenix('${escJs(String(d.orden).replace(/\D/g, ''))}')" title="Fotos de Phoenix" aria-label="Fotos de Phoenix" class="${secundario}">${icR('images')}Fotos</button>` : '';
-    const llegar = o.lat !== null ? `<button type="button" onclick="event.stopPropagation(); comoLlegar(${o.lat}, ${o.lon}, '${destino}')" title="Cómo llegar" aria-label="Cómo llegar" class="${secundario}">${icR('navigation')}Llegar</button>` : '';
-    const plantilla = `<button type="button" onclick="event.stopPropagation(); abrirPlantilla(${i})" title="Plantilla" aria-label="Plantilla" class="${secundario}">${icR('message-square-text')}Plantilla</button>`;
+    const llegar = o.lat !== null && funcionPermitida('ruta.llegar') ? `<button type="button" onclick="event.stopPropagation(); comoLlegar(${o.lat}, ${o.lon}, '${destino}')" title="Cómo llegar" aria-label="Cómo llegar" class="${secundario}">${icR('navigation')}Llegar</button>` : '';
+    const plantilla = !funcionPermitida('ruta.plantilla') ? '' : `<button type="button" onclick="event.stopPropagation(); abrirPlantilla(${i})" title="Plantilla" aria-label="Plantilla" class="${secundario}">${icR('message-square-text')}Plantilla</button>`;
     // Zona a la redonda con centro en esta OT
-    const zonaBtn = o.lat !== null && typeof abrirZonaOrden === 'function' && pantallaPermitida('zona')
+    const zonaBtn = o.lat !== null && typeof abrirZonaOrden === 'function' && funcionPermitida('ruta.zona')
         ? `<button type="button" onclick="event.stopPropagation(); abrirZonaOrden(${i})" title="Zona a la redonda de esta OT" aria-label="Zona a la redonda de esta OT" class="${secundario}">${icR('radar')}Zona</button>` : '';
-    // Con 4 botones secundarios no entran junto a "Supervisar": Supervisar va arriba a todo el ancho
-    if (sup && [fotos, llegar, zonaBtn].filter(Boolean).length >= 3) return `<div class="pt-2.5 space-y-2">
-        <button type="button" onclick="event.stopPropagation(); supervisarDesdeRuta(${i})" class="w-full h-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-1.5">${icR('clipboard-check')}Supervisar</button>
-        <div class="grid gap-2" style="grid-template-columns:repeat(${[fotos, llegar, zonaBtn, plantilla].filter(Boolean).length},minmax(0,1fr))">${[fotos, llegar, zonaBtn, plantilla].filter(Boolean).map(b => b.replace('shrink-0 w-[3.6rem]', 'w-full')).join('')}</div>
+    // Todas las OT del cliente (su código de pedido)
+    const historial = funcionPermitida('ruta.historial') && /^\d{4,12}$/.test(String(d.pedido || '').replace(/\D/g, ''))
+        ? `<button type="button" onclick="event.stopPropagation(); abrirHistorialCliente(ordenRef(${i}).d)" title="Historial del cliente" aria-label="Historial del cliente" class="${secundario}">${icR('history')}Historial</button>` : '';
+    const otros = [fotos, historial, llegar, zonaBtn, plantilla].filter(Boolean);
+    if (!sup && !otros.length) return '';
+    // Con 4 o más botones secundarios no entran junto a "Supervisar" (sin él, 5 no entran en una fila): van en cuadrícula
+    if (sup ? otros.length >= 4 : otros.length >= 5) return `<div class="pt-2.5 space-y-2">
+        ${!sup ? '' : `<button type="button" onclick="event.stopPropagation(); supervisarDesdeRuta(${i})" class="w-full h-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-1.5">${icR('clipboard-check')}Supervisar</button>`}
+        <div class="grid ${otros.length > 4 ? 'gap-1.5' : 'gap-2'}" style="grid-template-columns:repeat(${otros.length},minmax(0,1fr))">${otros.map(b => b.replace(/shrink-0 w-\[3\.6rem\]|flex-1 px-2/, 'w-full').replace('text-xs font-semibold flex items-center justify-center gap-1', 'text-[12px] font-semibold flex flex-col items-center justify-center gap-0.5').replace('h-10', 'h-12')).join('')}</div>
     </div>`;
     return `<div class="flex gap-2 pt-2.5">
         ${sup ? `<button type="button" onclick="event.stopPropagation(); supervisarDesdeRuta(${i})" class="flex-1 min-w-0 ${alto} rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-1.5 whitespace-nowrap">${icR('clipboard-check')}Supervisar</button>` : ''}
-        ${fotos}
-        ${llegar}
-        ${zonaBtn}
-        ${plantilla}
+        ${otros.join('\n        ')}
     </div>`;
 }
 
@@ -15167,12 +15370,12 @@ function renderRuta() {
 
 // Quien solo usa la Ruta: sin modo "Recomendado" ni textos de supervisión
 function ajustarRutaAlUsuario() {
-    const phx = puedePhoenixRuta();
-    elR('ruta-modos').classList.toggle('hidden', !phx);
-    const traer = elR('phx-traer-ot'); if (traer) traer.classList.toggle('hidden', !phx);
-    const enlace = elR('pegado-enlace'); if (enlace) enlace.classList.toggle('hidden', !phx);
-    if (!phx && typeof mostrarPegado === 'function' && elR('pegado-box')) mostrarPegado(true);   // sin Phoenix, pegar es lo principal
-    if (!rutaModoElegido || (rutaModoEntrada === 'phoenix' && !phx)) modoEntradaRuta(phx ? 'phoenix' : 'pegar');
+    const phx = puedeBuscarPhx(), traerOt = funcionPermitida('nueva.traer');
+    elR('ruta-modos').classList.toggle('hidden', !phx || !funcionPermitida('ruta.pegar'));
+    const traer = elR('phx-traer-ot'); if (traer) traer.classList.toggle('hidden', !traerOt);
+    const enlace = elR('pegado-enlace'); if (enlace) enlace.classList.toggle('hidden', !traerOt);
+    if (!traerOt && typeof mostrarPegado === 'function' && elR('pegado-box')) mostrarPegado(true);   // sin Phoenix, pegar es lo principal
+    if (!rutaModoElegido || (rutaModoEntrada === 'phoenix' && !phx) || (rutaModoEntrada === 'pegar' && !funcionPermitida('ruta.pegar'))) modoEntradaRuta(phx ? 'phoenix' : 'pegar');
     const sel = document.getElementById('ruta-orden');
     const conHist = rutaConHistorial();
     const opt = sel && sel.querySelector('option[value="prioridad"]');
@@ -15313,7 +15516,7 @@ function pintarFichaPin() {
                     ${lineaTrabajoRuta(d)}
                     ${d.cuadrilla ? `<div class="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mt-1">${icR('users', 'w-3.5 h-3.5 text-slate-500')}<span class="min-w-0 flex-1 truncate">${esc(d.cuadrilla)}</span>${botonTelegramTecnico(d)}</div>` : ''}
                     ${lugar ? `<p class="flex items-center gap-1.5 text-xs text-slate-600 mt-0.5">${icR('map-pin', 'w-3.5 h-3.5 text-slate-400')}<span class="truncate">${esc(lugar)}</span></p>` : ''}
-                    ${o.lat !== null && typeof abrirZonaOrden === 'function' && pantallaPermitida('zona') ? `<button type="button" onclick="abrirZonaOrden(${i})" class="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-700 py-1">${icR('radar', 'w-3.5 h-3.5')}Ver zona alrededor</button>` : ''}
+                    ${o.lat !== null && typeof abrirZonaOrden === 'function' && funcionPermitida('ruta.zona') ? `<button type="button" onclick="abrirZonaOrden(${i})" class="mt-1 inline-flex items-center gap-1 text-xs font-bold text-blue-700 py-1">${icR('radar', 'w-3.5 h-3.5')}Ver zona alrededor</button>` : ''}
                 </div>
                 <button type="button" onclick="cerrarFichaPin()" aria-label="Cerrar" class="shrink-0 -mt-2 -mr-2 w-10 h-10 rounded-lg text-slate-400 flex items-center justify-center">${icR('x', 'w-4 h-4')}</button>
             </div>
@@ -15999,6 +16202,8 @@ function guardarPrefsZona() {
 }
 let zonaTimer = null, zonaVer = 0;
 const elZ = id => document.getElementById(id);
+// Centro libre: mi ubicación, un punto del mapa o coordenadas. Sin él, el centro es siempre una OT
+const zonaCentroLibre = () => funcionZona('centro');
 const puedeZonaHist = () => typeof pantallaPermitida === 'function' && pantallaPermitida('zona');
 
 /* ---------- Abrir / centro ---------- */
@@ -16052,6 +16257,7 @@ async function restaurarEstadoZona() {
     if (g) {
         ['radio', 'periodo', 'vista', 'modo', 'verRuta', 'pestana', 'lista', 'filtro', 'dia', 'fuentesOff', 'estadosOff'].forEach(k => { if (g[k] !== undefined && g[k] !== null) zona[k] = g[k]; });
         if (zona.lista === 'sup') zona.lista = 'todo';
+        if (g.c && !zonaCentroLibre() && !g.c.orden) g.c = null;      // era un punto libre y ya no lo tiene permitido
         if (g.c) {
             zona.centro = g.c;
             try {
@@ -16115,6 +16321,7 @@ function irCentroZona() {
     if (!v) { mostrarToast('Escribe un N° de OT o coordenadas'); return; }
     const ot = v.replace(/[\s#]/g, '').replace(/^OT/i, '');
     if (/^\d{5,10}$/.test(ot)) { buscarOtZona(ot.replace(/^0+/, '')); return; }
+    if (!zonaCentroLibre()) { mostrarToast('Escribe un N° de OT: tu usuario no elige otros puntos'); return; }
     irCoordsZona();
 }
 // Una orden completa por N° de OT: la búsqueda cargada, la memoria del día o Phoenix
@@ -16170,6 +16377,7 @@ function irCoordsZona() {
 }
 // Pide el GPS (sin depender de la Ruta) y pone el centro en mi ubicación
 function ubicarmeZona() {
+    if (!zonaCentroLibre()) return;
     if (rutaYo) { centroZona('yo'); return; }
     if (!navigator.geolocation) { mostrarToast('Este equipo no da ubicación: toca el mapa para elegir el centro'); return; }
     mostrarToast('Buscando tu ubicación…');
@@ -16193,6 +16401,7 @@ function cerrarZona() {
 
 function centroZona(tipo) {
     if (tipo === 'yo') {
+        if (!zonaCentroLibre()) return;
         if (!rutaYo) { ubicarmeZona(); return; }
         fijarCentroZona({ lat: rutaYo.lat, lon: rutaYo.lon, etiqueta: 'Mi ubicación', yo: true });
     } else if (tipo === 'ot') {
@@ -16295,7 +16504,7 @@ async function cargarHistZona(forzar) {
 async function traerHoyZona() {
     const c = zona.centro;
     if (!c) return;
-    if (!(typeof puedePhoenixRuta === 'function' && puedePhoenixRuta())) { mostrarToast('Necesitas el módulo Phoenix para esto'); return; }
+    if (!funcionZona('hoy')) { mostrarToast('No tienes acceso a las averías de hoy'); return; }
     if (zona.vivo && zona.vivo.cargando) return;
     const hoy = isoHoyZona(), desde = sumarDiasZona(hoy, -(ZONA_VIVO_DIAS - 1));
     const dmy = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
@@ -16325,7 +16534,7 @@ async function traerHoyZona() {
     programarCtoZona();
 }
 function vivoZonaHtml() {
-    if (!zona.centro || !(typeof puedePhoenixRuta === 'function' && puedePhoenixRuta())) return '';
+    if (!zona.centro || !funcionZona('hoy')) return '';
     const v = zona.vivo;
     const boton = (txt, ico) => `<button type="button" onclick="traerHoyZona()" class="zona-filtro-x inline-flex items-center gap-1">${ico ? `<i data-lucide="${ico}" class="w-4 h-4"></i>` : ''}${txt}</button>`;
     let cuerpo;
@@ -16420,16 +16629,21 @@ function pintarZona() {
     // Centro: Mi ubicación · tocar el mapa · N° de OT (o coordenadas / enlace de Maps). El elegido va en un chip con ✕
     const seg = (on, txt, fn, extra = '') => `<button type="button" onclick="${fn}" aria-pressed="${!!on}" class="zona-seg-btn ${on ? 'zona-seg-on' : ''} ${extra}">${txt}</button>`;
     const icoC = !c ? '' : c.yo ? 'locate-fixed' : c.orden ? 'clipboard-list' : /^-?\d/.test(c.etiqueta || '') ? 'crosshair' : 'map-pin';
+    const conModulo = moduloPermitido('zona'), libre = zonaCentroLibre();
+    const ver = (el, si) => { if (el) el.style.display = si ? '' : 'none'; };
+    ver(document.querySelector('#zona-modal .zona-ctrl-yo'), libre);
+    ver(elZ('zona-pista'), libre);
+    ver(document.querySelector('#zona-modal [onclick="abrirCompartirZona()"]'), funcionZona('compartir') || funcionZona('csv'));
     elZ('zona-centro').innerHTML = `<div class="zona-controles">
-        <form class="zona-fila" onsubmit="event.preventDefault(); irCentroZona()">
+        ${!conModulo ? '' : `<form class="zona-fila" onsubmit="event.preventDefault(); irCentroZona()">
             <span class="zona-etq">Centro</span>
-            <div class="zona-seg shrink-0">${seg(c && c.yo, '<i data-lucide="locate-fixed" class="w-4 h-4 shrink-0"></i><span class="zona-seg-txt">Mi ubicación</span>', "centroZona('yo')")}</div>
-            <input id="zona-coords" inputmode="text" autocomplete="off" enterkeyhint="search" placeholder="N° de OT o -11.99, -77.06…" aria-label="Número de OT, coordenadas o enlace de Google Maps" class="zona-coords">
+            ${!libre ? '' : `<div class="zona-seg shrink-0">${seg(c && c.yo, '<i data-lucide="locate-fixed" class="w-4 h-4 shrink-0"></i><span class="zona-seg-txt">Mi ubicación</span>', "centroZona('yo')")}</div>`}
+            <input id="zona-coords" inputmode="${libre ? 'text' : 'numeric'}" autocomplete="off" enterkeyhint="search" placeholder="${libre ? 'N° de OT o -11.99, -77.06…' : 'N° de OT'}" aria-label="Número de OT, coordenadas o enlace de Google Maps" class="zona-coords">
             <button type="submit" class="zona-btn-ir" aria-label="Ir al centro escrito"><i data-lucide="search" class="w-4 h-4"></i><span class="zona-seg-txt">Ir</span></button>
-        </form>
+        </form>`}
         ${c ? `<div class="zona-centro-chip"><i data-lucide="${icoC}" class="w-4 h-4 shrink-0"></i><span class="min-w-0 truncate">${vigiladaActual() ? `<b>${esc(vigiladaActual().nombre)}</b> · ${esc(c.etiqueta)}` : `<b>${esc(c.etiqueta)}</b>${c.distrito ? ' · ' + esc(c.distrito) : ''}`}</span>
-            <button type="button" onclick="vigilarZona()" class="${vigiladaActual() ? 'zona-vig-on' : ''}" aria-pressed="${!!vigiladaActual()}" aria-label="${vigiladaActual() ? 'Zona vigilada: dejar de vigilar' : 'Vigilar esta zona'}" title="${vigiladaActual() ? 'Vigilada' : 'Vigilar esta zona'}"><i data-lucide="${vigiladaActual() ? 'bell-ring' : 'bell-plus'}" class="w-4 h-4"></i></button>
-            <button type="button" onclick="quitarCentroZona()" aria-label="Quitar el centro y elegir otro" title="Quitar y elegir otro"><i data-lucide="x" class="w-4 h-4"></i></button></div>` : ''}
+            ${!funcionZona('vigilar') ? '' : `<button type="button" onclick="vigilarZona()" class="${vigiladaActual() ? 'zona-vig-on' : ''}" aria-pressed="${!!vigiladaActual()}" aria-label="${vigiladaActual() ? 'Zona vigilada: dejar de vigilar' : 'Vigilar esta zona'}" title="${vigiladaActual() ? 'Vigilada' : 'Vigilar esta zona'}"><i data-lucide="${vigiladaActual() ? 'bell-ring' : 'bell-plus'}" class="w-4 h-4"></i></button>`}
+            ${!conModulo ? '' : `<button type="button" onclick="quitarCentroZona()" aria-label="Quitar el centro y elegir otro" title="Quitar y elegir otro"><i data-lucide="x" class="w-4 h-4"></i></button>`}</div>` : ''}
         <div class="zona-fila">
             <span class="zona-etq">Radio</span>
             <div class="zona-seg shrink-0">${ZONA_RADIOS.map(m => seg(zona.radio === m, metrosZona(m), `radioZona(${m})`)).join('')}</div>
@@ -16446,23 +16660,25 @@ function pintarZona() {
 
 // Sin centro: cómo elegirlo, la OT seleccionada en Buscar órdenes (sugerida) y los centros recientes
 function inicioZonaHtml() {
+    if (!moduloPermitido('zona')) return `<section class="zona-tarjeta"><h3 class="zona-tarjeta-titulo">Abre la zona desde una orden</h3><p class="text-sm text-slate-600">En Buscar órdenes, toca Zona en la OT que quieres revisar.</p></section>`;
+    const libre = zonaCentroLibre();
     const sel = typeof rutaSeleccion === 'number' && rutaSeleccion >= 0 && rutaOrdenes[rutaSeleccion] && rutaOrdenes[rutaSeleccion].lat !== null ? rutaSeleccion : -1;
-    const rec = recientesZona();
+    const rec = recientesZona().map((r, k) => ({ r, k })).filter(x => libre || x.r.orden);
     const opcion = (ico, titulo, txt, fn) => { const t = fn ? 'button' : 'div';
         return `<${t} ${fn ? `type="button" onclick="${fn}"` : ''} class="zona-opcion ${fn ? '' : 'zona-opcion-info'}"><span class="zona-opcion-ico"><i data-lucide="${ico}" class="w-5 h-5"></i></span><span class="min-w-0"><b>${titulo}</b><span>${txt}</span></span></${t}>`; };
     return `<section class="zona-tarjeta">
         <h3 class="zona-tarjeta-titulo">Elige el centro de la zona</h3>
         <p class="text-sm text-slate-600">No se carga nada hasta que elijas dónde mirar.</p>
         <div class="zona-opciones">
-            ${opcion('locate-fixed', 'Mi ubicación', 'Lo que pasó cerca de donde estás', "centroZona('yo')")}
-            ${opcion('hand', 'Tocar el mapa', 'Toca el punto que quieres revisar', '')}
-            ${opcion('clipboard-list', 'Escribir una OT', 'Su ubicación sale de la búsqueda o de Phoenix. También acepta coordenadas', "document.getElementById('zona-coords').focus()")}
+            ${libre ? opcion('locate-fixed', 'Mi ubicación', 'Lo que pasó cerca de donde estás', "centroZona('yo')")
+                + opcion('hand', 'Tocar el mapa', 'Toca el punto que quieres revisar', '') : ''}
+            ${opcion('clipboard-list', 'Escribir una OT', 'Su ubicación sale de la búsqueda o de Phoenix.' + (libre ? ' También acepta coordenadas' : ''), "document.getElementById('zona-coords').focus()")}
             ${sel >= 0 ? opcion('radar', `OT ${esc(rutaOrdenes[sel].d.orden || '')} (seleccionada)`, 'La que tienes abierta en Buscar órdenes', `abrirZonaOrden(${sel})`) : ''}
         </div>
     </section>
     ${vigiladasHtml()}
     ${rec.length ? `<section class="zona-tarjeta"><h3 class="zona-tarjeta-titulo">Recientes</h3><div class="flex flex-wrap gap-1.5">
-        ${rec.map((r, k) => `<button type="button" onclick="usarRecienteZona(${k})" class="zona-chip-btn"><i data-lucide="history" class="w-4 h-4 text-slate-500"></i>${esc(r.etiqueta)}<b>${esc(haceCuantoZona(r.t))}</b></button>`).join('')}
+        ${rec.map(({ r, k }) => `<button type="button" onclick="usarRecienteZona(${k})" class="zona-chip-btn"><i data-lucide="history" class="w-4 h-4 text-slate-500"></i>${esc(r.etiqueta)}<b>${esc(haceCuantoZona(r.t))}</b></button>`).join('')}
     </div></section>` : ''}`;
 }
 
@@ -16651,8 +16867,8 @@ function supervisarZonaHtml(ruta) {
             ${x.cuadrilla ? `<p class="text-xs font-semibold text-slate-800 mt-0.5">${esc(x.cuadrilla)}</p>` : ''}
             <div class="flex gap-2 mt-2">
                 ${sup ? `<button type="button" onclick="ocultarZona(); supervisarDesdeRuta(${x.i})" class="zona-btn-principal flex-1 !mt-0"><i data-lucide="clipboard-check" class="w-4 h-4"></i>Supervisar</button>` : ''}
-                <button type="button" onclick="comoLlegar(${o.lat}, ${o.lon}, 'OT ${esc(o.d.orden || '')}')" class="zona-btn-sec" aria-label="Cómo llegar"><i data-lucide="navigation" class="w-4 h-4"></i><span class="hidden sm:inline">Llegar</span></button>
-                <button type="button" onclick="abrirPlantilla(${x.i})" class="zona-btn-sec" aria-label="Plantilla"><i data-lucide="message-square-text" class="w-4 h-4"></i><span class="hidden sm:inline">Plantilla</span></button>
+                ${!funcionZona('llegar') ? '' : `<button type="button" onclick="comoLlegar(${o.lat}, ${o.lon}, 'OT ${esc(o.d.orden || '')}')" class="zona-btn-sec" aria-label="Cómo llegar"><i data-lucide="navigation" class="w-4 h-4"></i><span class="hidden sm:inline">Llegar</span></button>`}
+                ${!funcionZona('plantilla') ? '' : `<button type="button" onclick="abrirPlantilla(${x.i})" class="zona-btn-sec" aria-label="Plantilla"><i data-lucide="message-square-text" class="w-4 h-4"></i><span class="hidden sm:inline">Plantilla</span></button>`}
             </div>
         </div>`;
     }).join('');
@@ -16776,7 +16992,7 @@ function compararHtml() {
 /* ---------- Zonas vigiladas ----------
    Una zona guardada con nombre (centro + radio). Al volver, marca lo que apareció desde la última revisión
    (OT que no estaban: anillo azul en el mapa y la tarjeta "Nuevas"). Se guardan en este celular. */
-function vigiladasZona() { try { return JSON.parse(localStorage.getItem('zonasVigiladas') || '[]'); } catch (e) { return []; } }
+function vigiladasZona() { if (!funcionZona('vigilar')) return []; try { return JSON.parse(localStorage.getItem('zonasVigiladas') || '[]'); } catch (e) { return []; } }
 function guardarVigiladas(l) { try { localStorage.setItem('zonasVigiladas', JSON.stringify(l)); } catch (e) { mostrarToast('No se pudo guardar en este celular'); } }
 function vigiladaActual() { const c = zona.centro; return c && c.vig ? vigiladasZona().find(v => v.id === c.vig) || null : null; }
 const ordenesVistasZona = () => [...new Set(itemsZona().filter(x => x.orden && x.fuente !== 'sup').map(x => x.orden))];
@@ -16986,7 +17202,6 @@ function pintarFichaZona() {
     const ico = n => `<i data-lucide="${n}" class="w-4 h-4 shrink-0"></i>`;
     const cargando = x.orden && zona.detCargando[x.orden];
     const sup = o && pantallaPermitida('nueva');
-    const phx = typeof puedePhoenixRuta === 'function' && puedePhoenixRuta();
     const tel = String(d.telefono || '').replace(/\D/g, '').slice(-9);
     const accion = (icono, txt, fn, extra = '') => `<button type="button" onclick="${fn}" ${extra}>${ico(icono)}<span>${txt}</span></button>`;
     caja.innerHTML = `<div class="zona-ficha">
@@ -17012,10 +17227,10 @@ function pintarFichaZona() {
         </div>
         ${sup ? `<button type="button" onclick="ocultarZona(); supervisarDesdeRuta(${ref.i})" class="zona-btn-principal">${ico('clipboard-check')}Supervisar</button>` : ''}
         <div class="zona-ficha-grid">
-            ${x.orden && phx ? accion('images', 'Fotos', `abrirFotosPhoenix('${escJs(x.orden)}')`, 'aria-label="Fotos de Phoenix"') : ''}
-            ${accion('navigation', 'Llegar', `comoLlegar(${x.lat}, ${x.lon}, '${escJs(x.titulo).replace(/'/g, '')}')`, 'aria-label="Cómo llegar"')}
-            ${o ? accion('message-square-text', 'Plantilla', `abrirPlantilla(${ref.i})`, 'aria-label="Plantilla"') : ''}
-            ${tel.length === 9 ? `<a href="tel:${tel}" aria-label="Llamar al cliente">${ico('phone')}<span>Llamar</span></a>` : ''}
+            ${x.orden && funcionZona('fotos') ? accion('images', 'Fotos', `abrirFotosPhoenix('${escJs(x.orden)}')`, 'aria-label="Fotos de Phoenix"') : ''}
+            ${!funcionZona('llegar') ? '' : accion('navigation', 'Llegar', `comoLlegar(${x.lat}, ${x.lon}, '${escJs(x.titulo).replace(/'/g, '')}')`, 'aria-label="Cómo llegar"')}
+            ${o && funcionZona('plantilla') ? accion('message-square-text', 'Plantilla', `abrirPlantilla(${ref.i})`, 'aria-label="Plantilla"') : ''}
+            ${tel.length === 9 && funcionZona('cliente') ? `<a href="tel:${tel}" aria-label="Llamar al cliente">${ico('phone')}<span>Llamar</span></a>` : ''}
             ${x.cuadrilla ? accion('filter', 'Cuadrilla', `filtrarZona('cuadrilla', '${escJs(x.cuadrilla).replace(/'/g, '')}')`, 'aria-label="Ver solo esta cuadrilla en el mapa"') : ''}
         </div>
     </div>`;
@@ -17024,6 +17239,7 @@ function pintarFichaZona() {
 }
 // Un toque en el mapa (sin arrastrar) = nuevo centro en ese punto; la vista no se mueve
 function centroEnPuntoZona(px, py) {
+    if (!zonaCentroLibre()) return;
     const caja = elZ('zona-mapa'), W = caja.clientWidth, H = caja.clientHeight, v = zona.vista;
     const c = proyectar(v.lat, v.lon, v.z);
     const p = desproyectar(c.x + px - W / 2, c.y + py - H / 2, v.z);
@@ -17503,34 +17719,34 @@ function informeZonaTexto() {
 function copiarResumenZona() { abrirCompartirZona(); }
 function abrirCompartirZona() {
     if (!zona.centro) { mostrarToast('Primero elige el centro de la zona'); return; }
-    const caja = elZ('zona-compartir');
+    const caja = elZ('zona-compartir'), enviar = funcionZona('compartir');
     const conChat = (typeof contactos !== 'undefined' ? contactos : []).filter(c => c.telegram_chat_id);
     caja.innerHTML = `<div class="zona-hoja" role="dialog" aria-modal="true" aria-labelledby="zona-compartir-titulo">
         <div class="flex items-center gap-2"><h3 id="zona-compartir-titulo" class="flex-1 text-base font-extrabold text-slate-900">Compartir el informe de la zona</h3>
             <button type="button" onclick="cerrarCompartirZona()" class="zona-ficha-x" aria-label="Cerrar"><i data-lucide="x" class="w-5 h-5"></i></button></div>
         <label for="zona-informe" class="zona-etq-campo">Texto (puedes editarlo antes de enviarlo)</label>
         <textarea id="zona-informe" rows="9" class="zona-informe">${esc(informeZonaTexto())}</textarea>
-        <div class="zona-hoja-grid">
+        ${!enviar ? '' : `<div class="zona-hoja-grid">
             <button type="button" onclick="enviarInformeZona('whatsapp')" class="zona-hoja-wa"><i data-lucide="message-circle" class="w-5 h-5"></i>WhatsApp</button>
             <button type="button" onclick="enviarInformeZona('pdf')"><i data-lucide="file-text" class="w-5 h-5"></i>PDF</button>
             <button type="button" onclick="cerrarCompartirZona(); compartirImagenZona()"><i data-lucide="image" class="w-5 h-5"></i>Imagen</button>
             <button type="button" onclick="enviarInformeZona('copiar')"><i data-lucide="copy" class="w-5 h-5"></i>Copiar</button>
-        </div>
-        <div class="zona-hoja-tg">
+        </div>`}
+        ${!funcionZona('csv') ? '' : `<div class="zona-hoja-tg">
             <p class="zona-subt flex items-center gap-1.5"><i data-lucide="sheet" class="w-4 h-4"></i>Archivo plano (CSV, se abre en Excel)</p>
             <div class="grid grid-cols-2 gap-2">
                 <button type="button" onclick="descargarCsvZona()" class="zona-btn-sec justify-center"><i data-lucide="download" class="w-4 h-4"></i>OT de esta zona</button>
                 <button type="button" onclick="descargarHistCto()" class="zona-btn-sec justify-center"><i data-lucide="history" class="w-4 h-4"></i>Historial de CTO</button>
             </div>
             <p id="zona-hist-cto-info" class="zona-vacio-txt"></p>
-        </div>
-        <div class="zona-hoja-tg">
+        </div>`}
+        ${!enviar ? '' : `<div class="zona-hoja-tg">
             <p class="zona-subt flex items-center gap-1.5"><i data-lucide="send" class="w-4 h-4"></i>Telegram (bot)</p>
             ${!telegramActivo ? '<p class="zona-vacio-txt">El bot de Telegram no está configurado (Ajustes › Contactos).</p>'
             : !conChat.length ? '<p class="zona-vacio-txt">Ningún contacto tiene Telegram vinculado al bot.</p>'
             : `<div class="flex flex-col gap-1">${conChat.map((c, k) => `<label class="zona-tg-c"><input type="checkbox" class="accent-sky-600 w-5 h-5" value="${esc(c.telegram_chat_id)}" ${c.rol === 'Jefe directo' ? 'checked' : ''}><span class="min-w-0"><b>${esc(c.nombre)}</b> <span class="text-slate-500">${esc(c.rol === 'Otro' ? (c.contrata || 'Contacto') : c.rol)}</span></span></label>`).join('')}</div>
                <button type="button" onclick="enviarInformeZona('telegram')" class="zona-btn-principal ! bg-blue-50 border border-blue-200 text-blue-700"><i data-lucide="send" class="w-4 h-4"></i>Enviar por el bot</button>`}
-        </div>
+        </div>`}
     </div>`;
     caja.classList.remove('hidden');
     lucide.createIcons();
@@ -18303,7 +18519,7 @@ function fotosNuevasPhx(antes, ahora, desde) {
 async function abrirFotosPhoenix(ordenDada, fresco) {
     const orden = String(ordenDada || '').replace(/\D/g, '').replace(/^0+/, '');
     if (!/^\d{5,10}$/.test(orden)) { mostrarToast('Esta orden no tiene N° de OT'); return; }
-    if (typeof puedePhoenixRuta === 'function' && !puedePhoenixRuta()) { mostrarToast('No tienes acceso a Phoenix'); return; }
+    if (!puedeFotosPhx()) { mostrarToast('No tienes acceso a las fotos de Phoenix'); return; }
     // Memoria del día. OT cerrada antes de hoy: sus fotos ya no cambian y salen de lo guardado.
     // OT de hoy o abierta: se muestra lo guardado al instante y se pide a Phoenix solo para encontrar lo nuevo
     // (las imágenes ya guardadas no se vuelven a bajar). ↻ Actualizar siempre consulta.
@@ -18513,7 +18729,7 @@ function cascoTecnicoOrden(d) {
 }
 // Compatibilidad: solo el número cuando es de esta cuadrilla
 const celularTecnicoOrden = d => { const c = cascoTecnicoOrden(d); return c.estado === 'ok' ? c.n : ''; };
-const puedeGuardarCelular = () => typeof pantallaPermitida !== 'function' || pantallaPermitida('ruta');
+const puedeGuardarCelular = () => funcionPermitida('ruta.celular');
 
 // Íconos de llamada (sin texto). Cliente: llama directo (varios números → se elige). Casco: abre la hoja de la cuadrilla.
 const cascoReg = {};               // nombre de cuadrilla → datos de la OT (para la hoja)
@@ -18523,13 +18739,14 @@ function telefonosOrdenHtml(d) {
     const cli = numerosTelefono(d.telefono), c = cascoTecnicoOrden(d);
     const ic = n => `<i data-lucide="${n}" class="w-4 h-4"></i>`;
     let h = '';
+    if (!funcionPermitida('ruta.cliente')) cli.length = 0;      // se oculta solo el botón: el número sigue en Plantilla
     if (cli.length === 1) h += `<a href="${telHref(cli[0])}" onclick="event.stopPropagation()" class="tel-ic tel-ic-cli" title="Llamar al cliente · ${telTexto(cli[0])}" aria-label="Llamar al cliente, ${telTexto(cli[0])}">${ic('phone')}</a>`;
     else if (cli.length > 1) h += `<button type="button" onclick="event.stopPropagation(); elegirTelefono('Cliente', '${cli.map(x => x.n).join(',')}')" class="tel-ic tel-ic-cli" title="Llamar al cliente (${cli.length} números)" aria-label="Llamar al cliente, ${cli.length} números">${ic('phone')}<span class="tel-ic-n">${cli.length}</span></button>`;
-    if (c.estado === 'ok' || (c.estado === 'falta' && puedeGuardarCelular())) {
+    if ((c.estado === 'ok' && algunaFuncion('ruta.tecnico', 'ruta.celular')) || (c.estado === 'falta' && puedeGuardarCelular())) {
         const nom = normNombre(d.cuadrilla);
         cascoReg[nom] = d;
         const clase = c.estado === 'ok' ? 'tel-ic-tec' : 'tel-ic-falta';
-        const aria = c.estado === 'ok' ? `Llamar al técnico, ${telTexto({ n: c.n, movil: true })}` : 'Agregar el celular del técnico';
+        const aria = c.estado === 'ok' && !funcionPermitida('ruta.tecnico') ? 'Celular del técnico' : c.estado === 'ok' ? `Llamar al técnico, ${telTexto({ n: c.n, movil: true })}` : 'Agregar el celular del técnico';
         const marca = c.estado === 'falta' ? '<span class="tel-ic-marca">+</span>' : '';
         h += `<button type="button" onclick="event.stopPropagation(); abrirCasco('${escJs(nom)}')" class="tel-ic ${clase}" title="${aria}" aria-label="${aria}">${SVG_CASCO}${marca}</button>`;
     }
@@ -18541,7 +18758,7 @@ function telefonosOrdenHtml(d) {
    y se abre la búsqueda; ahí solo falta pegar. En Android responde tg:\/\/search; el enlace documentado es tg:\/\/chats/search. */
 const nombreParaTelegram = d => normNombre(tecnicoDeCuadrilla(d.proveedor, d.cuadrilla)).replace(/^((MOTOWIN|TRASLADO|POSTVENTA|SG[AI])\s+)+/, '');
 function botonTelegramTecnico(d) {
-    const n = d && d.cuadrilla ? nombreParaTelegram(d) : '';
+    const n = d && d.cuadrilla && funcionPermitida('ruta.telegram') ? nombreParaTelegram(d) : '';
     return n ? `<button type="button" onclick="event.stopPropagation(); buscarEnTelegram('${escJs(n)}')" class="tel-ic tel-ic-cli" title="Buscar al técnico en Telegram" aria-label="Buscar a ${esc(n)} en Telegram"><i data-lucide="send" class="w-4 h-4"></i></button>` : '';
 }
 function buscarEnTelegram(nombre) {
@@ -18586,9 +18803,9 @@ function pintarCasco() {
     if (modo === 'ver') {
         cuerpo = cab('Celular de la cuadrilla', '') + cuadrilla + `
             <p class="casco-num tabular-nums">${tel(c.n)}</p>${quien(c)}
-            <a href="tel:+51${c.n}" class="casco-llamar"><i data-lucide="phone" class="w-5 h-5"></i>Llamar</a>
+            ${funcionPermitida('ruta.tecnico') ? `<a href="tel:+51${c.n}" class="casco-llamar"><i data-lucide="phone" class="w-5 h-5"></i>Llamar</a>` : ''}
             <div class="casco-dos">
-                <a href="https:\/\/wa.me/51${c.n}" target="_blank" rel="noopener" class="casco-wa"><i data-lucide="message-circle" class="w-5 h-5"></i>WhatsApp</a>
+                ${funcionPermitida('ruta.tecnico') ? `<a href="https:\/\/wa.me/51${c.n}" target="_blank" rel="noopener" class="casco-wa"><i data-lucide="message-circle" class="w-5 h-5"></i>WhatsApp</a>` : ''}
                 ${puedeGuardarCelular() ? `<button type="button" onclick="cascoActual.modo = 'editar'; pintarCasco()" class="casco-sec"><i data-lucide="pencil" class="w-4 h-4"></i>Cambiar número</button>` : ''}
             </div>
             </div>`;
@@ -18873,7 +19090,7 @@ function tarjetaHc(o, k, actual) {
             ${ticket ? `<p class="hc-dato"><i data-lucide="ticket" class="w-3.5 h-3.5"></i><span class="tabular-nums">${esc(ticket)}</span></p>` : ''}
             ${abierta ? fichaHc(o) : ''}
             <div class="hc-acciones">
-                ${typeof puedePhoenixRuta !== 'function' || puedePhoenixRuta() ? `<button type="button" onclick="abrirFotosPhoenix('${orden}')" class="hc-btn-mini" ${orden ? '' : 'disabled'}><i data-lucide="images" class="w-4 h-4"></i>Fotos</button>` : ''}
+                ${puedeFotosPhx() ? `<button type="button" onclick="abrirFotosPhoenix('${orden}')" class="hc-btn-mini" ${orden ? '' : 'disabled'}><i data-lucide="images" class="w-4 h-4"></i>Fotos</button>` : ''}
                 <button type="button" onclick="alternarFichaHc('${orden}')" class="hc-btn-mini ${abierta ? 'hc-btn-mini-on' : ''}" aria-expanded="${abierta}"><i data-lucide="${abierta ? 'chevron-up' : 'file-text'}" class="w-4 h-4"></i>${abierta ? 'Ocultar' : 'Ficha'}</button>
             </div>
         </article>
@@ -19179,8 +19396,8 @@ function pintarClientePlantilla(d) {
         </button>`;
     lucide.createIcons();
 }
-// Historial del cliente: módulo propio que el administrador habilita por usuario (Ajustes › Usuarios)
-const puedeHistorialCliente = () => typeof moduloPermitido !== 'function' || moduloPermitido('clientes');
+// Historial del cliente: función de Buscar órdenes. Quien aún no tiene funciones propias sigue con su casilla 'clientes'
+const puedeHistorialCliente = () => conFuncionesPropias() ? funcionPermitida('ruta.historial') : moduloPermitido('clientes');
 
 
 // vistas/averias-calculo.js — Estudio de averías: solo cálculo (alcance, totales, motivos, demanda, fechas, períodos y tendencia).
@@ -19451,6 +19668,7 @@ async function renderAverias(fresco) {
     activarMiniAverias();
     elA('avr-btn-config').classList.toggle('hidden', !esAdmin());
     elA('avr-btn-compartir').classList.toggle('hidden', !esAdmin());
+    elA('avr-acciones-btn').classList.toggle('hidden', !esAdmin() && !algunaFuncion('averias.excel', 'averias.pdf'));
     if (avrIndice && !fresco) { pintarCabeceraAverias(); if (avrModo !== 'dia') pintarPeriodoAverias(); else if (avrDia) pintarInformeAverias(); return; }
     elA('avr-contenido').innerHTML = cajaAvr('<p class="text-sm text-slate-500 flex items-center gap-2">' + girando('Cargando el estudio…') + '</p>');
     let r;
@@ -19965,6 +20183,7 @@ async function actualizarHoyAverias() {
 let avrTasas = null, avrTasasVista = 'partners', avrTasasTipo = 'tot';
 
 function htmlTasasAverias() {
+    if (!funcionPermitida('averias.tasas')) return '';
     const cab = tituloAvr('Tasa de averías por trabajo previo', 'Averías ÷ trabajos hechos (justo para quien más trabaja)');
     if (!avrTasas) return cajaAvr(cab + `<button type="button" onclick="cargarTasasAverias()" id="avr-tasas-btn" class="w-full min-h-[44px] rounded-xl border border-slate-300 text-sm font-bold text-slate-700">Ver tasas por partner y cuadrilla</button>`, 'avr-tasas');
     const t = (avrTodo || !alcanceConfigurado()) ? avrTasas.todo : avrTasas.conf;
@@ -20822,7 +21041,7 @@ async function descargarExcelPeriodoAverias() {
 }
 
 
-// vistas/usuarios.js — Administración de usuarios: registrar correos, habilitar módulos, activar / desactivar.
+// vistas/usuarios.js — Administración de usuarios: lista, presencia y mapa. La ventana de edición está en usuarios-editor.js.
 
 let usuariosLista = [];
 
@@ -20995,6 +21214,11 @@ function pintarFichaMapaUsuario() {
     caja.classList.remove('hidden');
 }
 
+// "Buscar órdenes 8/11": lo encendido de cada módulo, y sus conexiones
+function chipsAccesosUsr(u) {
+    return MODULOS_CON_PANTALLA.filter(m => (u.modulos || []).includes(m.id)).map(m => { const l = funcionesDeModulo(m.id); return m.nombre + (l.length ? ` ${l.filter(k => tieneFuncion_(u, k)).length}/${l.length}` : ''); })
+        .concat(CONEXIONES_USR.filter(c => conexionActiva_(u, c[0])).map(c => 'Conexión ' + c[1]));
+}
 function pintarUsuarios() {
     const orden = { linea: 0, hoy: 1, antes: 2, nunca: 3 };
     const vistos = [...usuariosLista].sort((a, b) => orden[estadoPresencia(a).k] - orden[estadoPresencia(b).k]
@@ -21002,7 +21226,7 @@ function pintarUsuarios() {
     pintarResumenPresencia();
     dibujarMapaUsuarios();
     document.getElementById('usuarios-lista').innerHTML = vistos.map(u => {
-        const mods = u.rol === 'admin' ? ['Solo administra'] : MODULOS_APP.filter(m => (u.modulos || []).includes(m.id)).map(m => m.nombre.replace(/ \(.*\)$/, ''));
+        const mods = u.rol === 'admin' ? ['Solo administra'] : chipsAccesosUsr(u);
         return `
         <div class="bg-white rounded-xl border ${u.activo ? 'border-slate-200' : 'border-slate-200 opacity-60'} shadow-sm p-3 flex items-start gap-3">
             <span class="relative shrink-0 w-9 h-9 rounded-full ${u.rol === 'admin' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-700'} flex items-center justify-center text-sm font-bold" data-foto-de="${esc(u.foto || '')}">${esc((u.nombre || u.email).charAt(0).toUpperCase())}<span title="${esc(estadoPresencia(u).texto)}" class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${estadoPresencia(u).punto}"></span></span>
@@ -21018,71 +21242,6 @@ function pintarUsuarios() {
     document.querySelectorAll('#usuarios-lista [data-foto-de]').forEach(el => { if (el.dataset.fotoDe) pintarAvatar(el, el.dataset.fotoDe); });
 }
 
-// Botón central del administrador en el celular
-function altaUsuario() { irA('usuarios'); editarUsuario(''); document.getElementById('usr-email').focus(); }
-function editarUsuario(email) {
-    const u = usuariosLista.find(x => x.email === email) || { email: '', nombre: '', rol: 'supervisor', activo: true, modulos: ['nueva', 'ruta', 'historial', 'pendientes'] };
-    const caja = document.getElementById('usuario-editor');
-    const dueno = !!u.dueno;
-    caja.innerHTML = `<div class="vt-hoja">
-        ${cabVentana({ titulo: email ? 'Editar usuario' : 'Nuevo usuario', sub: 'Entra con su cuenta Google', cerrar: "cerrarVentana('usuario-editor')" })}
-        <div class="vt-cuerpo space-y-3">
-        <label class="block text-xs font-semibold text-slate-600">Correo de Google (Gmail)
-            <input id="usr-email" type="email" value="${esc(u.email)}" ${email ? 'readonly' : ''} placeholder="nombre@gmail.com" class="mt-1 w-full ${email ? 'bg-slate-100 text-slate-500' : 'bg-slate-50'} border border-slate-300 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"></label>
-        <label class="block text-xs font-semibold text-slate-600">Nombre
-            <input id="usr-nombre" type="text" value="${esc(u.nombre)}" placeholder="Nombre y apellido" class="mt-1 w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-500"></label>
-        <div class="grid grid-cols-2 gap-2">
-            <label class="block text-xs font-semibold text-slate-600">Rol
-                <select id="usr-rol" ${dueno ? 'disabled' : ''} onchange="pintarModulosPorRol(this.value)" class="mt-1 w-full bg-slate-50 border border-slate-300 rounded-xl p-2.5 text-sm outline-none">
-                    <option value="supervisor" ${u.rol !== 'admin' ? 'selected' : ''}>Supervisor</option>
-                    <option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Administrador</option>
-                </select></label>
-            <label class="flex items-center gap-2 text-sm font-semibold text-slate-700 mt-5">
-                <input id="usr-activo" type="checkbox" ${u.activo ? 'checked' : ''} ${dueno ? 'disabled' : ''} class="w-5 h-5 accent-blue-600"> Puede entrar</label>
-        </div>
-        <p id="usr-solo-admin" class="${u.rol === 'admin' ? '' : 'hidden'} text-[13px] text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3">Ve lo de todos (supervisiones, observaciones, penalidades, métricas y averías), mantiene los maestros y da de alta a los usuarios. <b>No supervisa:</b> para eso usa una cuenta de supervisor.</p>
-        <div id="usr-modulos" class="space-y-1 ${u.rol === 'admin' ? 'hidden' : ''}">
-            <p class="text-xs font-semibold text-slate-600">Módulos habilitados</p>
-            ${MODULOS_APP.map(m => `
-            <label class="flex items-center gap-2.5 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-700">
-                <input type="checkbox" data-modulo="${m.id}" ${(u.modulos || []).includes(m.id) ? 'checked' : ''} class="w-5 h-5 shrink-0 accent-blue-600"> ${esc(m.nombre)}</label>`).join('')}
-        </div>
-        <div class="flex flex-wrap gap-2 pt-1">
-            <button type="button" onclick="guardarUsuarioEditor()" class="btn-principal">Guardar</button>
-            <button type="button" onclick="document.getElementById('usuario-editor').classList.add('hidden')" class="btn-secundario btn-auto flex-1">Cancelar</button>
-            ${email && !dueno ? `<button type="button" onclick="eliminarUsuarioEditor('${escJs(email)}')" class="btn-borrar btn-auto flex-1">Eliminar</button>` : ''}
-        </div>
-        ${dueno ? '<p class="text-[12px] text-slate-500">Eres el dueño de la hoja: siempre administrador.</p>' : ''}
-        </div></div>`;
-    caja.classList.remove('hidden');
-    lucide.createIcons();
-}
-
-function pintarModulosPorRol(rol) {
-    document.getElementById('usr-modulos').classList.toggle('hidden', rol === 'admin');
-    document.getElementById('usr-solo-admin').classList.toggle('hidden', rol !== 'admin');
-}
-
-async function guardarUsuarioEditor() {
-    const usuario = {
-        email: document.getElementById('usr-email').value.trim().toLowerCase(),
-        nombre: document.getElementById('usr-nombre').value.trim(),
-        rol: document.getElementById('usr-rol').value,
-        activo: document.getElementById('usr-activo').checked,
-        modulos: [...document.querySelectorAll('#usr-modulos [data-modulo]')].filter(c => c.checked).map(c => c.dataset.modulo)
-    };
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(usuario.email)) { mostrarToast('Escribe un correo válido'); return; }
-    if (usuario.rol !== 'admin' && !usuario.modulos.length && !await preguntar('¿Guardar sin módulos? No marcaste ninguno: solo verá Ajustes.', { si: 'Guardar igual' })) return;
-    try {
-        const r = await conCarga('Guardando usuario…', () => llamarApi('guardarUsuario', { usuario }));
-        if (!r || !r.ok) { mostrarToast((r && r.error) || 'No se pudo guardar'); return; }
-        usuariosLista = r.usuarios || [];
-        document.getElementById('usuario-editor').classList.add('hidden');
-        pintarUsuarios();
-        mostrarToast('Usuario guardado. Los cambios le llegan al abrir o sincronizar la app.');
-    } catch (e) { mostrarToast(e.message); }
-}
-
 async function eliminarUsuarioEditor(email) {
     if (!await preguntar(`¿Eliminar a ${email}? Ya no podrá entrar. Sus supervisiones se conservan en la hoja.`, { si: 'Eliminar', peligro: true })) return;
     try {
@@ -21091,6 +21250,224 @@ async function eliminarUsuarioEditor(email) {
         usuariosLista = r.usuarios || [];
         document.getElementById('usuario-editor').classList.add('hidden');
         pintarUsuarios();
+    } catch (e) { mostrarToast(e.message); }
+}
+
+
+// vistas/usuarios-editor.js — Ventana "Editar usuario": módulos, conexiones y las funciones de cada módulo.
+// El catálogo es FUNCIONES_ (apps_script/15_Usuarios.gs). Aquí no se escribe ninguna función a mano: una nueva aparece sola,
+// apagada y con la marca "Nueva".
+
+const MODULOS_CON_PANTALLA = MODULOS_APP.filter(m => !m.conexion && !m.oculto);
+const CONEXIONES_USR = [['phoenix', 'Phoenix', 'Tu cuenta de WIN'], ['sgs', 'SGS', 'Cuenta propia']];
+const FUNCIONES_LISTA = MODULOS_CON_PANTALLA.flatMap(m => Object.keys(FUNCIONES_[m.id] || {}).map(k => m.id + '.' + k));
+const funcionCat = clave => { const [m, k] = clave.split('.'); return FUNCIONES_[m][k]; };
+const funcionesDeModulo = m => FUNCIONES_LISTA.filter(k => k.startsWith(m + '.'));
+
+let edUsr = null;            // { email, nombre, mods: { ruta: true }, con: { phoenix: true }, fun: { 'ruta.fotos': true }, sel, base }
+
+/* ---------- Perfiles de partida ---------- */
+const PERFILES_USR = {
+    campo: { n: 'De campo', mods: ['nueva', 'ruta', 'zona', 'asistente', 'historial', 'pendientes', 'qwin'], con: ['phoenix', 'sgs'],
+        fun: k => !!funcionCat(k).antes && !funcionCat(k).sensible },          // las delicadas y las nuevas empiezan apagadas
+    consulta: { n: 'Solo consulta', mods: ['ruta', 'zona', 'asistente', 'historial'], con: ['phoenix'],
+        fun: k => ['ruta.buscar', 'ruta.pegar', 'ruta.fotos', 'ruta.historial', 'ruta.zona', 'ruta.llegar', 'zona.centro', 'zona.fotos', 'zona.llegar'].includes(k) }
+};
+const marcasUsr = (claves, si) => Object.fromEntries(claves.map(k => [k, !!si(k)]));
+function perfilUsr(p) {
+    const x = PERFILES_USR[p];
+    return { mods: marcasUsr(MODULOS_CON_PANTALLA.map(m => m.id), k => x.mods.includes(k)), con: marcasUsr(CONEXIONES_USR.map(c => c[0]), k => x.con.includes(k)), fun: marcasUsr(FUNCIONES_LISTA, x.fun) };
+}
+// Lo que tiene hoy. Si aún no se le guardaron funciones, salen de sus casillas de siempre
+function accesosDeUsuario(u) {
+    const tiene = m => (u.modulos || []).includes(m);
+    return {
+        mods: marcasUsr(MODULOS_CON_PANTALLA.map(m => m.id), tiene),
+        con: marcasUsr(CONEXIONES_USR.map(c => c[0]), k => conexionActiva_(u, k)),
+        fun: marcasUsr(FUNCIONES_LISTA, k => {
+            const f = funcionCat(k);
+            if (conFunciones_(u)) return u.funciones.includes(k);
+            return tiene(k.split('.')[0]) ? tieneFuncion_(u, k) : !!f.antes && !f.sensible && f.antes.every(tiene);
+        })
+    };
+}
+const copiaUsr = a => JSON.parse(JSON.stringify({ mods: a.mods, con: a.con, fun: a.fun }));
+const mismosAccesos = (a, b) => ['mods', 'con', 'fun'].every(g => Object.keys(a[g]).every(k => a[g][k] === b[g][k]));
+const cambiosUsr = () => ['mods', 'con', 'fun'].reduce((n, g) => n + Object.keys(edUsr[g]).filter(k => edUsr[g][k] !== edUsr.base[g][k]).length, 0);
+// Por qué una función no se puede encender todavía ('' = sí se puede)
+function faltaParaFuncion(k) {
+    const f = funcionCat(k);
+    if (f.con && !edUsr.con[f.con]) return 'Necesita la conexión ' + CONEXIONES_USR.find(c => c[0] === f.con)[1];
+    if (f.mod && !edUsr.mods[f.mod]) return 'Necesita el módulo ' + MODULOS_CON_PANTALLA.find(m => m.id === f.mod).nombre;
+    return '';
+}
+const encendidaUsr = k => edUsr.fun[k] && !faltaParaFuncion(k);
+
+// Lo que se guarda. 'clientes' se sigue escribiendo para la app que todavía no se actualizó
+function accesosParaGuardar() {
+    const modulos = Object.keys(edUsr.mods).filter(k => edUsr.mods[k]).concat(Object.keys(edUsr.con).filter(k => edUsr.con[k]));
+    if (edUsr.mods.ruta && encendidaUsr('ruta.historial')) modulos.push('clientes');
+    return { modulos, funciones: FUNCIONES_LISTA.filter(k => edUsr.fun[k]) };
+}
+
+/* ---------- Ventana ---------- */
+// Botón central del administrador en el celular
+function altaUsuario() { irA('usuarios'); editarUsuario(''); document.getElementById('usr-email').focus(); }
+function editarUsuario(email) {
+    const u = usuariosLista.find(x => x.email === email) || { email: '', nombre: '', rol: 'supervisor', activo: true };
+    const dueno = !!u.dueno, accesos = email && u.rol !== 'admin' ? accesosDeUsuario(u) : perfilUsr('campo');
+    edUsr = Object.assign({ email: email || '', sel: usrAncho() ? 'ruta' : '' }, copiaUsr(accesos), { base: copiaUsr(accesos) });
+    const caja = document.getElementById('usuario-editor');
+    caja.innerHTML = `<div class="vt-hoja vt-extra">
+        ${cabVentana({ titulo: email ? 'Editar usuario' : 'Nuevo usuario', sub: email ? esc(u.nombre || u.email) : 'Entra con su cuenta Google', cerrar: "cerrarVentana('usuario-editor')" })}
+        <div class="vt-cuerpo">
+            <div class="usr-datos">
+                <label>Correo de Google (Gmail)<input id="usr-email" type="email" value="${esc(u.email)}" ${email ? 'readonly' : ''} placeholder="nombre@gmail.com" class="campo"></label>
+                <label>Nombre<input id="usr-nombre" type="text" value="${esc(u.nombre)}" placeholder="Nombre y apellido" class="campo"></label>
+                <label>Rol<select id="usr-rol" ${dueno ? 'disabled' : ''} onchange="pintarModulosPorRol(this.value)" class="campo">
+                    <option value="supervisor" ${u.rol !== 'admin' ? 'selected' : ''}>Supervisor</option>
+                    <option value="admin" ${u.rol === 'admin' ? 'selected' : ''}>Administrador</option></select></label>
+                <label class="usr-entra">Puede entrar<input id="usr-activo" type="checkbox" ${u.activo ? 'checked' : ''} ${dueno ? 'disabled' : ''} class="interruptor"></label>
+            </div>
+            <p id="usr-solo-admin" class="${u.rol === 'admin' ? '' : 'hidden'} usr-nota">Ve lo de todos (supervisiones, observaciones, penalidades, métricas y averías), mantiene los maestros y da de alta a los usuarios. <b>No supervisa:</b> para eso usa una cuenta de supervisor.${dueno ? ' Eres el dueño de la hoja: siempre administrador.' : ''}</p>
+            <div id="usr-modulos" class="${u.rol === 'admin' ? 'hidden' : ''}"></div>
+            ${email && !dueno ? `<button type="button" onclick="eliminarUsuarioEditor('${escJs(email)}')" class="btn-borrar btn-auto usr-eliminar"><i data-lucide="trash-2" class="ico"></i>Eliminar usuario</button>` : ''}
+        </div>
+        <div class="vt-pie usr-pie">
+            <p id="usr-cambios" aria-live="polite"></p>
+            <button type="button" onclick="document.getElementById('usuario-editor').classList.add('hidden')" class="btn-secundario">Cancelar</button>
+            <button type="button" onclick="guardarUsuarioEditor()" class="btn-principal">Guardar</button>
+        </div></div>`;
+    caja.classList.remove('hidden');
+    pintarAccesosUsr();
+}
+function pintarModulosPorRol(rol) {
+    document.getElementById('usr-modulos').classList.toggle('hidden', rol === 'admin');
+    document.getElementById('usr-solo-admin').classList.toggle('hidden', rol !== 'admin');
+    document.getElementById('usr-cambios').classList.toggle('hidden', rol === 'admin');
+}
+
+/* ---------- Módulos y funciones ---------- */
+const usrAncho = () => !!window.matchMedia && window.matchMedia('(min-width: 1024px)').matches;
+window.addEventListener('resize', () => { if (edUsr && ventanaVisible('usuario-editor') && edUsr.ancho !== usrAncho()) pintarAccesosUsr(); });
+
+function pintarAccesosUsr() {
+    const caja = document.getElementById('usr-modulos');
+    if (!caja || !edUsr) return;
+    const foco = document.activeElement && caja.contains(document.activeElement) ? document.activeElement.dataset.k : '';
+    const ancho = edUsr.ancho = usrAncho();
+    if (ancho && !edUsr.sel) edUsr.sel = 'ruta';
+    const perfil = Object.keys(PERFILES_USR).find(p => mismosAccesos(edUsr, perfilUsr(p))) || '';
+    const otros = usuariosLista.filter(u => u.rol !== 'admin' && u.email !== edUsr.email);
+    const opcion = (v, t) => `<label><input type="radio" name="usr-perfil" data-k="p-${v}" ${perfil === v ? 'checked' : v ? '' : 'disabled'} onchange="usrPerfil('${v}')"><span>${t}</span></label>`;
+    caja.innerHTML = `
+        <div class="usr-partida">
+            <div class="usr-perfiles"><p class="vt-rotulo">Empezar con</p><div class="seg seg-3" role="radiogroup" aria-label="Perfil de partida">
+                ${Object.entries(PERFILES_USR).map(([k, p]) => opcion(k, p.n)).join('')}${opcion('', 'A medida')}</div></div>
+            ${otros.length ? `<label class="usr-copiar"><span class="vt-rotulo">Copiar accesos de</span><select data-k="copiar" onchange="usrCopiar(this.value)" class="campo"><option value="">Elegir usuario…</option>${otros.map(u => `<option value="${esc(u.email)}">${esc(u.nombre || u.email)}</option>`).join('')}</select></label>` : ''}
+            <div class="usr-con"><p class="vt-rotulo">Conexiones</p><div>${CONEXIONES_USR.map(([k, n, d]) => `<label class="usr-con-x"><span><b>${n}</b><small>${d}</small></span><input type="checkbox" class="interruptor" data-k="c-${k}" ${edUsr.con[k] ? 'checked' : ''} onchange="usrConexion('${k}')"></label>`).join('')}</div></div>
+        </div>
+        <div class="usr-cols">
+            <div class="usr-lista">${MODULOS_CON_PANTALLA.map(m => filaModuloUsr(m, ancho)).join('')}</div>
+            ${ancho ? `<div class="usr-panel">${panelModuloUsr(edUsr.sel, true)}</div><div class="usr-vista">${vistaPreviaUsr(edUsr.sel)}</div>` : ''}
+        </div>`;
+    const n = cambiosUsr();
+    document.getElementById('usr-cambios').textContent = n ? `${n} ${n === 1 ? 'cambio' : 'cambios'} sin guardar` : 'Sin cambios en los accesos';
+    if (foco) { const el = caja.querySelector(`[data-k="${foco}"]`); if (el) el.focus({ preventScroll: true }); }
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+function filaModuloUsr(m, ancho) {
+    const l = funcionesDeModulo(m.id), n = l.filter(encendidaUsr).length, on = edUsr.mods[m.id], sel = edUsr.sel === m.id;
+    const cuenta = !on ? 'Apagado' : l.length ? `${n} de ${l.length} funciones` : 'Completo';
+    return `<section class="usr-mod ${sel ? 'usr-mod-sel' : ''} ${on ? '' : 'usr-mod-off'}">
+        <div class="usr-mod-fila">
+            <button type="button" data-k="s-${m.id}" onclick="usrElegir('${m.id}')" ${ancho ? `aria-pressed="${sel}"` : `aria-expanded="${sel}"`}>
+                ${ancho ? '' : `<i data-lucide="chevron-${sel ? 'down' : 'right'}" class="ico"></i>`}<span><b>${esc(m.nombre)}</b><small>${cuenta}</small></span></button>
+            <input type="checkbox" class="interruptor" data-k="m-${m.id}" data-modulo="${m.id}" aria-label="Módulo ${esc(m.nombre)}" ${on ? 'checked' : ''} onchange="usrModulo('${m.id}')">
+        </div>
+        ${!ancho && sel ? `<div class="usr-mod-abierto">${panelModuloUsr(m.id, false)}</div>` : ''}
+    </section>`;
+}
+function panelModuloUsr(id, conTitulo) {
+    const m = MODULOS_CON_PANTALLA.find(x => x.id === id), l = funcionesDeModulo(id), todas = l.length && l.every(k => edUsr.fun[k]);
+    const grupos = [...new Set(l.map(k => funcionCat(k).g))];
+    const fila = k => {
+        const f = funcionCat(k), falta = faltaParaFuncion(k), nueva = !f.antes;
+        return `<label class="usr-fun"><span><b>${esc(f.n)}${nueva ? ' <em>Nueva</em>' : ''}</b>${falta || f.d ? `<small class="${falta ? 'usr-falta' : ''}">${esc(falta || f.d)}</small>` : ''}</span>
+            <input type="checkbox" class="interruptor" data-k="f-${k}" data-funcion="${k}" ${edUsr.fun[k] && !falta ? 'checked' : ''} ${falta ? 'disabled' : ''} onchange="usrFuncion('${k}')"></label>`;
+    };
+    return `${conTitulo || l.length ? `<div class="usr-panel-cab">${conTitulo ? `<h3>${esc(m.nombre)}</h3>` : '<span></span>'}
+            ${l.length ? `<button type="button" data-k="t-${id}" onclick="usrTodas('${id}', ${!todas})" class="btn-secundario btn-auto">${todas ? 'Quitar todas' : 'Marcar todas'}</button>` : ''}</div>` : ''}
+        ${edUsr.mods[id] ? '' : '<p class="usr-nota">El módulo está apagado: no lo ve. Lo que marques aquí se conserva para cuando lo enciendas.</p>'}
+        ${l.length ? grupos.map(g => `<h4 class="vt-rotulo">${esc(g)}</h4>${l.filter(k => funcionCat(k).g === g).map(fila).join('')}`).join('') : '<p class="usr-nota">Este módulo se enciende o se apaga completo.</p>'}`;
+}
+
+/* ---------- "Así lo verá": la tarjeta real de la OT, dibujada con sus accesos ---------- */
+function verComoUsuario(dibujar) {
+    const antes = usuarioActual, maestro = cuadrillasMaestro;
+    const a = accesosParaGuardar();
+    try {
+        usuarioActual = { email: 'ejemplo', nombre: 'Ejemplo', rol: 'supervisor', modulos: a.modulos, funciones: a.funciones, sgs: true };
+        cuadrillasMaestro = [{ id: 'EJEMPLO|K00', nombre: OT_EJEMPLO.cuadrilla, celular: '900000000' }];      // para que se vea el casco
+        return dibujar();
+    } finally { usuarioActual = antes; cuadrillasMaestro = maestro; }
+}
+const OT_EJEMPLO = { orden: '3700001', pedido: '1234567', telefono: '900000000', cuadrilla: 'K 00 TÉCNICO DE EJEMPLO', proveedor: 'EJEMPLO SGA', estado: 'Iniciada', distrito: 'Distrito' };
+function vistaPreviaUsr(id) {
+    const m = MODULOS_CON_PANTALLA.find(x => x.id === id), l = funcionesDeModulo(id), on = l.filter(encendidaUsr);
+    const nombre = ((document.getElementById('usr-nombre') || {}).value || '').trim().split(/\s+/)[0];
+    const titulo = `<p class="vt-rotulo">Así lo verá${nombre ? ' ' + esc(nombre.charAt(0).toUpperCase() + nombre.slice(1).toLowerCase()) : ''}</p>`;
+    if (!edUsr.mods[id]) return titulo + `<div class="usr-tarjeta"><p>${esc(m.nombre)} no aparece en su menú.</p></div>`;
+    const apagadas = l.length - on.length;
+    const pie = apagadas ? `<p class="usr-pie-vista">${apagadas === 1 ? '1 función apagada: no aparece en su pantalla.' : `${apagadas} funciones apagadas: no aparecen en su pantalla.`}</p>` : '';
+    if (id !== 'ruta') return titulo + `<div class="usr-tarjeta"><p>${!l.length ? 'La pantalla completa.' : on.length ? 'Tendrá disponible:' : 'Puede abrirlo, sin ninguna acción.'}</p>
+        <div class="usr-chips">${on.map(k => `<span>${esc(funcionCat(k).n)}</span>`).join('')}</div></div>${pie}`;
+    return titulo + verComoUsuario(() => { const d = OT_EJEMPLO; return `<div class="usr-tarjeta" inert>
+        <div class="flex items-center gap-1.5"><b class="text-sm font-extrabold text-slate-900">OT ${d.orden}</b>${telefonosOrdenHtml(d)}</div>
+        <div class="flex flex-wrap gap-1 mt-1">${chipRuta(d.estado, claseEstadoRuta(d.estado))}</div>
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mt-1"><span class="min-w-0 flex-1">${d.cuadrilla}</span>${botonTelegramTecnico(d)}</div>
+        ${accionesRutaHtml({ d, lat: -12, lon: -77 }, 0, false)}</div>`; }) + pie;
+}
+
+/* ---------- Cambios ---------- */
+function usrCambio() { conCambios['usuario-editor'] = true; pintarAccesosUsr(); }
+function usrElegir(id) { edUsr.sel = !edUsr.ancho && edUsr.sel === id ? '' : id; pintarAccesosUsr(); }
+function usrModulo(id) { edUsr.mods[id] = !edUsr.mods[id]; if (edUsr.ancho) edUsr.sel = id; usrCambio(); }
+function usrFuncion(k) { edUsr.fun[k] = !edUsr.fun[k]; usrCambio(); }
+function usrTodas(id, si) { funcionesDeModulo(id).forEach(k => { edUsr.fun[k] = si; }); usrCambio(); }
+function usrConexion(k) {
+    edUsr.con[k] = !edUsr.con[k];
+    // Primera vez con esta conexión: se marca lo normal de ella (no lo delicado ni lo nuevo); si ya había algo marcado, se respeta
+    const suyas = FUNCIONES_LISTA.filter(x => funcionCat(x).con === k);
+    if (edUsr.con[k] && !suyas.some(x => edUsr.fun[x])) suyas.filter(PERFILES_USR.campo.fun).forEach(x => { edUsr.fun[x] = true; });
+    usrCambio();
+}
+function usrPerfil(p) { if (PERFILES_USR[p]) { Object.assign(edUsr, perfilUsr(p)); usrCambio(); } }
+function usrCopiar(email) {
+    const u = usuariosLista.find(x => x.email === email);
+    if (!u) return;
+    Object.assign(edUsr, accesosDeUsuario(u));
+    usrCambio();
+    mostrarToast(`Accesos copiados de ${u.nombre || u.email}. Revisa y guarda.`);
+}
+
+async function guardarUsuarioEditor() {
+    const val = id => document.getElementById(id).value.trim();
+    const usuario = { email: val('usr-email').toLowerCase(), nombre: val('usr-nombre'), rol: val('usr-rol'), activo: document.getElementById('usr-activo').checked };
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(usuario.email)) { mostrarToast('Escribe un correo válido'); return; }
+    if (usuario.rol !== 'admin') {
+        Object.assign(usuario, accesosParaGuardar());
+        if (!Object.values(edUsr.mods).some(Boolean) && !await preguntar('¿Guardar sin módulos? No encendiste ninguno: solo verá Ajustes.', { si: 'Guardar igual' })) return;
+        if (edUsr.mods.ruta && !encendidaUsr('ruta.buscar') && !encendidaUsr('ruta.pegar')
+            && !await preguntar('¿Guardar sin forma de traer órdenes? En Buscar órdenes apagaste Buscar en Phoenix y Pegar filas: la pantalla le saldrá vacía.', { si: 'Guardar igual', no: 'Corregir' })) return;
+    }
+    try {
+        const r = await conCarga('Guardando usuario…', () => llamarApi('guardarUsuario', { usuario }));
+        if (!r || !r.ok) { mostrarToast((r && r.error) || 'No se pudo guardar'); return; }
+        usuariosLista = r.usuarios || [];
+        document.getElementById('usuario-editor').classList.add('hidden');
+        pintarUsuarios();
+        mostrarToast('Usuario guardado. Los cambios le llegan al abrir o sincronizar la app.');
     } catch (e) { mostrarToast(e.message); }
 }
 
@@ -21106,7 +21483,7 @@ function pintarCredencial() {
     const u = usuarioActual || {};
     const nombre = u.nombre || (MODO_GAS ? 'Administrador' : u.email || 'Sin sesión');
     const mods = (esAdmin() ? ['Usuarios', 'Catálogo del checklist', 'Exportar y respaldo'] : [])
-        .concat(MODULOS_APP.filter(m => moduloPermitido(m.id)).map(m => m.id === 'asistente' && esAdmin() ? 'Base de conocimiento' : m.nombre.replace(/\s*\(.*$/, '')));
+        .concat(MODULOS_APP.filter(m => !m.conexion && !m.oculto && moduloPermitido(m.id)).map(m => m.id === 'asistente' && esAdmin() ? 'Base de conocimiento' : m.nombre));
     poner('cred-ini', inicialesDe(nombre));
     pintarMiFoto();
     poner('cred-nombre', nombre);
