@@ -270,6 +270,8 @@ return {createIcons:createIcons,icons:I};})();</script>
         body:has(#view-averias:not(.hidden)) .barra-fab-caja { visibility: hidden; }
 
         /* Mapa a pantalla completa (todos, ui/mapa.js). Debajo de las ventanas (z 40): fotos, historial y teléfonos salen encima */
+        /* Sin transición de tamaño: con «reducir movimiento» el alto nuevo llegaba un instante tarde y el mapa se dibujaba con el anterior */
+        .mapa-motor { transition-property: none !important; }
         .mapa-pantalla { position: fixed !important; inset: 0; z-index: 35; width: 100% !important; height: 100vh !important; height: 100dvh !important; min-height: 0 !important; max-height: none !important;
             margin: 0 !important; border-radius: 0 !important; animation: mapaAbre .18s ease-out; }
         @keyframes mapaAbre { from { opacity: 0; } to { opacity: 1; } }
@@ -6719,7 +6721,7 @@ function expandirMapa(id) {
         if (!mapa) return;
         pintarExpandir(mapa);
         if (o && o.alCambiarTamano) o.alCambiarTamano(x === id);
-        if (o && o.vista()) o.dibujar();
+        if (o && o.vista()) { o.dibujar(); requestAnimationFrame(() => { if (mapa.isConnected && o.vista()) o.dibujar(); }); }
     });
 }
 window.addEventListener('resize', () => { const o = mapaGrande && document.getElementById(mapaGrande) && mapasGestos[mapaGrande]; if (o && o.vista()) o.dibujar(); });
@@ -6728,6 +6730,7 @@ function activarGestosMapa(mapa, o) {
     if (!mapa || !o.capas || mapa.dataset.gestos) return;
     mapa.dataset.gestos = '1';
     mapa.style.touchAction = 'none';
+    mapa.classList.add('mapa-motor');
     const capas = o.capas, min = o.min || 9, max = o.max || 19;
     // Brújula: sale solo con el mapa girado; al tocarla vuelve al norte
     const columna = mapa.querySelector('.zona-ctrl, .absolute.right-2.top-2');
@@ -6925,7 +6928,7 @@ function yoMapaPunto(id) { irAMiUbicacion(y => { const m = mapasPunto[id]; if (!
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-29 00:46';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-29 00:50';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
