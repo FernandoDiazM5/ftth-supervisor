@@ -6871,7 +6871,7 @@ function yoMapaPunto(id) { irAMiUbicacion(y => { const m = mapasPunto[id]; if (!
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-28 23:20';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-29 00:22';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -7915,19 +7915,23 @@ function gpsCeldaPhx(td) {
 }
 
 // Una página de la grilla → [{ d, texto }] (texto = títulos + la fila, para volver a leerla como si se hubiera pegado)
-function ordenesDeHtmlPhx(html) {
+// Phoenix solo manda <table> y títulos en la página 1; de la 2 en adelante llegan filas <tr> sueltas: se leen con los
+// títulos de la anterior (previos). Sin esto toda búsqueda de más de 30 órdenes se cortaba en 30 (OT 3724027, 28/12/2026).
+function ordenesDeHtmlPhx(html, previos) {
     if (!html) return [];
-    const doc = new DOMParser().parseFromString(String(html), 'text/html');
+    const suelta = !/<table[\s>]/i.test(html);
+    const doc = new DOMParser().parseFromString(suelta ? `<table><tbody>${html}</tbody></table>` : String(html), 'text/html');
     const tabla = doc.querySelector('table');
     if (!tabla) return [];
     let ths = Array.from(tabla.querySelectorAll('thead th'));
     if (!ths.length) { const f0 = tabla.querySelector('tr'); ths = f0 ? Array.from(f0.querySelectorAll('th')) : []; }
-    const titulos = ths.map(th => (th.textContent || '').replace(/\s+/g, ' ').trim());
+    let titulos = ths.map(th => (th.textContent || '').replace(/\s+/g, ' ').trim());
+    if (!titulos.length) titulos = previos || [];
     if (!titulos.length) return [];
     const cols = titulos.map(t => (t ? tipoColumnaPhx(t) : 'otro'));
     const usar = titulos.map((t, j) => !!t);                 // columnas sin título (iconos) no van al texto
     const filas = Array.from(tabla.querySelectorAll('tbody tr')).filter(tr => tr.querySelector('td'));
-    return filas.map(tr => {
+    const lista = filas.map(tr => {
         const tds = Array.from(tr.querySelectorAll('td'));
         const celdas = cols.map((col, j) => {
             const td = tds[j];
@@ -7948,17 +7952,24 @@ function ordenesDeHtmlPhx(html) {
         }).filter(Boolean);
         return { d, texto, todo };
     }).filter(o => o.d.orden || o.d.ticket);
+    lista.titulos = titulos;
+    return lista;
 }
 
 // Varias páginas (o varios estados) → órdenes sin repetir (por N° de orden o código)
 function ordenesDePaginasPhx(paginas) {
     const vistos = new Set(), lista = [];
-    (paginas || []).forEach(h => ordenesDeHtmlPhx(h).forEach(o => {
-        const k = String(o.d.orden || o.d.ticket);
-        if (vistos.has(k)) return;
-        vistos.add(k);
-        lista.push(o);
-    }));
+    let titulos = null;
+    (paginas || []).forEach(h => {
+        const pagina = ordenesDeHtmlPhx(h, titulos);
+        titulos = pagina.titulos || titulos;
+        pagina.forEach(o => {
+            const k = String(o.d.orden || o.d.ticket);
+            if (vistos.has(k)) return;
+            vistos.add(k);
+            lista.push(o);
+        });
+    });
     return lista;
 }
 
@@ -16796,11 +16807,11 @@ async function traerHoyZona() {
     zona.vivo = { cargando: true, lugar: lugar.n, espera: '' };
     repintarPanelZona();
     try {
-        const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados: [], busq: 'z' + Date.now().toString(36), fresco: true }, (seg, intento, motivo, info) => {
+        const r = await buscarTodoPhx('phoenixBuscar', { filtros, estados: [], busq: 'z' + Date.now().toString(36), fresco: true }, (seg, intento, motivo, info) => {
             if (zona.vivo && zona.vivo.cargando) { zona.vivo.espera = typeof textoColaPhx === 'function' ? textoColaPhx(seg, intento, motivo, info) : 'Esperando a Phoenix…'; repintarPanelZona(); }
         });
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
-        const lista = ordenesDePaginasPhx(r.paginas).map(o => {
+        const lista = r.lista.map(o => {
             const g = String(o.d.gps || '').match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
             return { d: o.d, texto: o.texto, lat: g ? Number(g[1]) : null, lon: g ? Number(g[2]) : null };
         });
@@ -18161,6 +18172,12 @@ function verCtoEnZona(cto) {
 
 /* ---------- Elegir zonas ---------- */
 
+// El Estudio de averías muestra las mismas zonas que el supervisor eligió aquí
+async function leerMisZonasAverias() {
+    if (esAdmin() || !puedeCto()) { avrMisZonas = null; return; }
+    try { const r = await llamarApiSinBarra('ctoZonas', {}); if (r && r.ok) avrMisZonas = r.zonas; } catch (e) { /* sin respuesta: siguen las que había */ }
+}
+
 async function abrirZonasCto() {
     if (!puedeCto()) return;
     let r;
@@ -18210,6 +18227,8 @@ async function guardarZonasCto() {
     conCambios['cto-zonas'] = false;
     cerrarVentana('cto-zonas');
     mostrarToast(r.costo ? 'Zonas guardadas. La próxima consulta es en la noche o a las 7:00' : 'Sin zonas: no se guardará ninguna CTO');
+    avrMisZonas = esAdmin() ? null : r.zonas;
+    if (avrIndice) { avrMapa = null; avrHoyMapa = null; avrHoySel = null; if (pantallaActual === 'averias') { pintarCabeceraAverias(); repintarAverias(); } }
     cargarCtoSospechosas(true);
 }
 
@@ -18691,17 +18710,17 @@ async function buscarEnPhoenix() {
     try {
         // busq: identifica esta búsqueda para poder cortarla en el servidor; fresco: ↻ siempre consulta Phoenix
         const busq = 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-        const r = await llamarPhoenixEnCola('phoenixBuscar', { filtros, estados, busq, fresco: !!actualizandoRutaPhx }, (segundos, intento, motivo, info) => {
+        const r = await buscarTodoPhx('phoenixBuscar', { filtros, estados, busq, fresco: !!actualizandoRutaPhx }, (segundos, intento, motivo, info) => {
             boton.innerHTML = girando(botonColaPhx(segundos, motivo, info));
             estadoPhoenix(girando(textoColaPhx(segundos, intento, motivo, info)));
             ultimoAviso = Date.now();
             actualizarCarga(motivo === 'red' ? 'Reintentando…' : info && info.tipo === 'pausa' ? 'Pausa corta…' : 'Phoenix ocupado…', textoColaPhx(segundos, intento, motivo, info));
             if (plegada) elPhx('ruta-resumen-sub').innerHTML = girando(botonColaPhx(segundos, motivo, info));
-        }, corte);
+        }, corte, (n, total, repite) => { ultimoAviso = Date.now(); actualizarCarga(repite ? 'Buscando las que faltan…' : 'Trayendo más órdenes…', `${detalleBusqueda} · van ${n} de ${total}`); });
         ocultarCarga(true);
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
         pausaSiguiente = Number(r.pausa) || 0;
-        const lista = ordenesDePaginasPhx(r.paginas);
+        const lista = r.lista;
         const puntualR = !!(filtros.OrdenId || filtros.NumeDocu || filtros.CodiSeguiClien);
         const busco = filtros.OrdenId ? 'OT ' + filtros.OrdenId : filtros.NumeDocu ? 'DNI ' + filtros.NumeDocu : filtros.CodiSeguiClien ? 'pedido ' + filtros.CodiSeguiClien : '';
         const nombres = puntualR ? [] : nombresEstado;
@@ -18721,10 +18740,13 @@ async function buscarEnPhoenix() {
             mostrarToast('Phoenix: 0 resultados con esos filtros');
             return;
         }
+        // Último recurso: buscarTodoPhx ya repitió la consulta; si aún falta alguna, no se calla
+        const faltan = r.faltan;
         const detalle = (puntualR ? [busco + ' · todas las fechas y estados'] : [nombres.join(' + ') || 'Todos los estados', fechas, lugar]).filter(Boolean).join(' · ')
-            + (r.truncado ? ` · <i data-lucide="triangle-alert" class="ico"></i> Phoenix tiene ${r.total}: acota con zona o fechas` : '')
+            + (r.truncado ? ` · <i data-lucide="triangle-alert" class="ico"></i> Phoenix tiene ${r.total}: acota con zona o fechas` : faltan ? ` · <i data-lucide="triangle-alert" class="ico"></i> faltan ${faltan} de ${r.total}` : '')
             + (r.cache ? ` · misma búsqueda de hace ${r.hace || 0} s (↻ para consultar de nuevo)` : '');
-        estadoPhoenix(r.truncado ? `<i data-lucide="triangle-alert" class="ico"></i> Phoenix tiene ${r.total}: se trajeron las primeras ${lista.length}. Acota con zona o fechas.` : '', r.truncado ? 'error' : '');
+        estadoPhoenix(r.truncado ? `<i data-lucide="triangle-alert" class="ico"></i> Phoenix tiene ${r.total}: se trajeron las primeras ${lista.length}. Acota con zona o fechas.` : faltan ? `<i data-lucide="triangle-alert" class="ico"></i> Phoenix tiene ${r.total} y solo se leyeron ${lista.length}. Toca ↻ para volver a consultar.` : '', r.truncado || faltan ? 'error' : '');
+        if (faltan) mostrarToast(`Faltan ${faltan} de ${r.total} órdenes de Phoenix`);
         const texto = textoRutaPhx(lista);
         guardarTextoRuta(texto);      // para ↻ y Recuperar (el cuadro "Pegar" no se llena)
         if (typeof reiniciarFiltrosRuta === 'function' && !actualizandoRutaPhx) reiniciarFiltrosRuta();   // búsqueda nueva: sin filtros; ↻ los conserva
@@ -18800,6 +18822,52 @@ async function llamarPhoenixEnCola(action, payload, alEsperar, corte) {
             await dormir(1000);
         }
     }
+}
+// ---------- Búsqueda completa ----------
+// No basta con avisar que faltan órdenes: se traen (Fernando, 29/12/2026). Tres casos en que se perdían:
+//  1) Muchas órdenes: el servidor lee por tandas; aquí se pide la siguiente hasta terminar.
+//  2) Una orden cambia de estado mientras se leen las páginas: las demás se corren y alguna queda entre dos páginas → se repite.
+//  3) Una página llega vacía o ilegible → se repite.
+// Devuelve la respuesta del servidor con `lista` (órdenes sin repetir), `total` y `faltan` (0 = completa).
+const PHX_MAX_PAGS_APP = 100, PHX_REPETIR = 2;
+async function buscarTodoPhx(action, payload, alEsperar, corte, alSeguir) {
+    const avance = (n, total, repite) => { if (alSeguir) alSeguir(n, total, repite); };
+    const una = async fresco => {
+        const r = await llamarPhoenixEnCola(action, fresco ? Object.assign({}, payload, { fresco: true }) : payload, alEsperar, corte);
+        if (!r || !r.ok) return r;
+        let paginas = r.paginas || [], sobra = !!r.truncado && !(r.porEstado || []).some(e => e.sigue || e.omitido);
+        for (const e of r.porEstado || []) {
+            let desde = e.omitido ? 1 : e.sigue ? e.ultima + 1 : 0, total = e.total;
+            while (desde) {
+                if (paginas.length >= PHX_MAX_PAGS_APP || desde > PHX_MAX_PAGS_APP) { sobra = true; break; }
+                avance(ordenesDePaginasPhx(paginas).length, r.total);
+                const s = await llamarPhoenixEnCola(action, Object.assign({}, payload, { estados: e.estado === '0' ? [] : [e.estado], desdePag: desde, fresco: true }), alEsperar, corte);
+                if (!s || !s.ok) return s;
+                const t = (s.porEstado || [])[0] || {};
+                if (total === null || total === undefined) { r.total += s.total; total = s.total; }
+                paginas = paginas.concat(s.paginas || []);
+                desde = t.sigue && t.ultima >= desde ? t.ultima + 1 : 0;
+            }
+        }
+        const lista = ordenesDePaginasPhx(paginas);
+        return Object.assign(r, { paginas, lista, truncado: sobra, faltan: sobra ? 0 : Math.max(0, (Number(r.total) || 0) - lista.length) });
+    };
+    let r = await una(false);
+    // Una búsqueda grande se repite una sola vez, para no cargar Phoenix
+    const veces = r && r.ok && r.paginas.length > 10 ? 1 : PHX_REPETIR;
+    for (let i = 0; i < veces && r && r.ok && r.faltan; i++) {
+        avance(r.lista.length, r.total, true);
+        let otra;
+        try { otra = await una(true); } catch (e) { if (e && e.cancelado) throw e; break; }      // sin red: queda lo ya leído
+        if (!otra || !otra.ok) break;
+        if (otra.faltan) {      // aún incompleta: se juntan las dos lecturas (manda la más nueva)
+            const ya = new Set(otra.lista.map(o => String(o.d.orden || o.d.ticket)));
+            otra.lista = otra.lista.concat(r.lista.filter(o => !ya.has(String(o.d.orden || o.d.ticket))));
+            otra.faltan = Math.max(0, otra.total - otra.lista.length);
+        }
+        r = otra;
+    }
+    return r;
 }
 // Los errores internos de Phoenix (.NET) se muestran en palabras simples
 const textoErrorPhx = m => /object reference not set|nullreference/i.test(String(m || '')) ? 'Phoenix tuvo un error interno con esta consulta. Reintenta en unos segundos.' : String(m || '');
@@ -19391,11 +19459,11 @@ async function traerHistorialCliente(fresco) {
     pintarPieHc();
     try {
         const busq = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-        const r = await CacheStats.medir('cli', () => llamarPhoenixEnCola('clienteHistorial', { pedido, busq, fresco: !!fresco },
+        const r = await CacheStats.medir('cli', () => buscarTodoPhx('clienteHistorial', { pedido, busq, fresco: !!fresco },
             (s, intento, motivo, info) => cargando(textoColaPhx(s, intento, motivo, info)), corte));
         if (hc.pedido !== pedido) return;
         if (!r || !r.ok) throw new Error((r && r.error) || 'sin respuesta');
-        const lista = ordenesDePaginasPhx(r.paginas).map(x => ({ d: x.d, texto: x.texto, todo: x.todo || null }));
+        const lista = r.lista.map(x => ({ d: x.d, texto: x.texto, todo: x.todo || null }));
         lista.sort((a, b) => (fechaHc(b.d) || 0) - (fechaHc(a.d) || 0));
         Object.assign(hc, { lista, total: r.total || lista.length, truncado: !!r.truncado, ts: Date.now() });
         MemDia.set('cli:' + pedido, 'cli', { lista, total: hc.total, truncado: hc.truncado });
@@ -19830,10 +19898,14 @@ function desempaquetarAverias(j) {
     });
     return { fecha: j.fecha, meta: j.meta || {}, generado: j.generado, av };
 }
-const alcanceConfigurado = () => !!(avrIndice && (avrIndice.config.regiones.length || avrIndice.config.distritos.length));
+// Zonas del estudio: las que el supervisor eligió en «Mis zonas»; si no eligió, las del administrador (Fernando, 28/12/2026)
+let avrMisZonas = null;
+const conZonas = z => !!(z && (z.regiones.length || z.distritos.length));
+const zonasEstudio = () => conZonas(avrMisZonas) ? avrMisZonas : avrIndice.config;
+const alcanceConfigurado = () => !!avrIndice && conZonas(zonasEstudio());
 function enAlcance(region, distrito) {
     if (avrTodo || !alcanceConfigurado()) return true;
-    const c = avrIndice.config;
+    const c = zonasEstudio();
     return c.regiones.includes(region) || c.distritos.includes(distrito);
 }
 // Totales de un día del índice, solo del alcance: { n, tp, CON, ... }
@@ -19984,7 +20056,9 @@ function normalDe(fecha) {
 // Nombre de lo que se está viendo: «Norte 1 y Norte 2», no «mi zona»
 function nombreAlcance() {
     if (avrTodo || !alcanceConfigurado()) return 'Todo Lima';
-    const l = avrIndice.config.regiones.map(r => tituloNatural(String(r).replace(/^REGION\s+/i, ''))).concat(avrIndice.config.distritos);
+    const z = zonasEstudio(), dentro = new Set();       // un distrito que ya está en una región elegida no se repite
+    Object.values(avrIndice.dias || {}).forEach(d => Object.keys(d.d || {}).forEach(k => { const [r, dis] = k.split('|'); if (z.regiones.includes(r)) dentro.add(dis); }));
+    const l = z.regiones.slice().sort().map(r => tituloNatural(String(r).replace(/^REGION\s+/i, ''))).concat(z.distritos.filter(d => !dentro.has(d)));
     return l.length > 3 ? `${l.slice(0, 2).join(', ')} y ${l.length - 2} más` : l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}` : l[0];
 }
 // Desde el índice (totales por distrito): { dias, tot: {n, tp, CON…}, dist: { distrito: {reg, n, tp, reit, fam} } }
@@ -20101,7 +20175,9 @@ async function renderAverias(fresco) {
     if (avrIndice && !fresco) { pintarCabeceraAverias(); repintarAverias(); return; }
     elA('avr-contenido').innerHTML = cajaAvr('<p class="text-sm text-slate-500 flex items-center gap-2">' + girando('Cargando el estudio…') + '</p>');
     let r;
+    const mias = leerMisZonasAverias();
     try { r = await llamarApiSinBarra('averiasIndice', {}); } catch (e) { r = { ok: false, error: e.message || String(e) }; }
+    await mias;
     if (!r || !r.ok) { elA('avr-contenido').innerHTML = cajaAvr(`<p class="text-sm text-red-700">${esc((r && r.error) || 'No se pudo leer el estudio')}</p>`); return; }
     avrIndice = r;
     pintarCabeceraAverias();
@@ -20627,6 +20703,8 @@ function htmlTasasAverias() {
     const cab = tituloAvr('Tasa de averías por trabajo previo', 'Averías ÷ trabajos hechos (justo para quien más trabaja)');
     if (!avrTasas) return cajaAvr(cab + `<button type="button" onclick="cargarTasasAverias()" id="avr-tasas-btn" class="w-full min-h-[44px] rounded-xl border border-slate-300 text-sm font-bold text-slate-700">Ver tasas por partner y cuadrilla</button>`, 'avr-tasas avr-sin-pdf');
     const t = (avrTodo || !alcanceConfigurado()) ? avrTasas.todo : avrTasas.conf;
+    // Las tasas las calcula el servidor con las zonas del administrador
+    const deQuien = !avrTodo && conZonas(avrMisZonas) ? '<p class="text-xs text-slate-600 mb-2">Estas tasas usan las zonas que configuró el administrador, no «Mis zonas».</p>' : '';
     const min = AVR_MIN_TRAB[avrTasasVista], tipo = avrTasasTipo;
     const val = f => tipo === 'tot' ? f.tot : f[tipo];
     const filas = (t[avrTasasVista] || []).filter(f => val(f)[0] >= min);
@@ -20640,7 +20718,7 @@ function htmlTasasAverias() {
             <td class="text-center">${v[0]}</td><td class="text-center">${v[1]}</td><td class="text-center text-red-700">${v[2] || '·'}</td>
             <td class="text-center font-bold ${tasa >= media * 1.5 && v[1] >= 2 ? 'text-red-700' : tasa <= media * 0.5 ? 'text-emerald-700' : ''}">${tasa.toFixed(1)}%</td></tr>`;
     }).join('');
-    return cajaAvr(cab + `<div class="flex flex-wrap gap-1.5 mb-2">${chip('partners', 'Partner', avrTasasVista, 'verTasasAverias')}${chip('cuadrillas', 'Cuadrilla', avrTasasVista, 'verTasasAverias')}
+    return cajaAvr(cab + deQuien + `<div class="flex flex-wrap gap-1.5 mb-2">${chip('partners', 'Partner', avrTasasVista, 'verTasasAverias')}${chip('cuadrillas', 'Cuadrilla', avrTasasVista, 'verTasasAverias')}
             <span class="w-2"></span>${chip('tot', 'Todo', tipo, 'tipoTasasAverias')}${chip('I', 'Instalación', tipo, 'tipoTasasAverias')}${chip('P', 'Postventa', tipo, 'tipoTasasAverias')}${chip('A', 'Avería', tipo, 'tipoTasasAverias')}</div>
         <p class="text-[12px] text-slate-500 mb-1">Trabajos del ${esc(t.desde)} al ${esc(t.corte)} (con ${avrTasas.madurez} días o más para mostrar averías) · mínimo ${min} trabajos · promedio <b>${media.toFixed(1)}%</b>. <span class="text-red-700 font-bold">Rojo</span> = 1,5 veces el promedio o más.</p>
         ${filas.length ? `<div class="overflow-x-auto max-h-[420px] overflow-y-auto"><table class="w-full text-xs"><thead class="sticky top-0 bg-white"><tr class="text-slate-500"><th class="text-left font-semibold pb-1">${avrTasasVista === 'partners' ? 'Partner' : 'Cuadrilla'}</th><th class="font-semibold">Trabajos</th><th class="font-semibold">Averías</th><th class="font-semibold">Probables</th><th class="font-semibold">Tasa</th></tr></thead><tbody>${filasHtml}</tbody></table></div>`
