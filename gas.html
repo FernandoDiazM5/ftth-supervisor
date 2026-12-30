@@ -861,6 +861,7 @@ return {createIcons:createIcons,icons:I};})();</script>
         .dor-fila + .dor-fila { border-top: 1px solid var(--c-raya); }
         .dor-fila dt { font-size: var(--t-meta); font-weight: 600; color: var(--c-texto-3); }
         .dor-fila dd { margin: 0; font-size: var(--t-cuerpo); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--c-texto); overflow-wrap: anywhere; }
+        .dor-ayuda { display: block; margin-top: 2px; font-size: var(--t-meta); font-weight: 500; color: var(--c-texto-3); }
         .dor-fila .dor-nota { font-weight: 500; color: var(--c-texto-3); }
         .dor-estado { padding: 2px 8px; border-radius: 8px; font-size: var(--t-etiqueta); font-weight: 700; white-space: nowrap; }
         .dor-copiar { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; border-radius: 8px; color: var(--c-texto-3); }
@@ -6968,7 +6969,7 @@ function yoMapaPunto(id) { irAMiUbicacion(y => { const m = mapasPunto[id]; if (!
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-30 06:50';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2026-12-30 07:32';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -15525,14 +15526,14 @@ const PLANTILLA_CAMPOS = {
         ['tipo_sup', 'Tipo de supervisión', true], ['ticket', 'Ticket', true], ['pedido', 'Pedido', true], ['trabajo', 'Trabajo', true],
         ['estado', 'Estado', true], ['motivo_fin', 'Motivo de finalización', true], ['producto', 'Producto', true], ['fecha_programada', 'Fecha programada', true], ['fecha_estado', 'Último cambio de estado', true],
         ['fecha_visita', 'Fecha de visita', true], ['fecha_solicitud', 'Fecha de solicitud', true],
-        ['cliente', 'Cliente', true], ['dni', 'DNI del cliente', true], ['telefono', 'Teléfono', true], ['correo', 'Correo', false], ['direccion', 'Dirección', true],
+        ['cliente', 'Cliente', true], ['dni', 'DNI del cliente', true], ['telefono', 'Teléfono', true], ['correo', 'Correo', false], ['direccion', 'Dirección', true], ['referencia', 'Referencia', true],
         ['region', 'Región', true], ['coords', 'Coordenadas Phoenix', true],
-        ['cto', 'CTO', true], ['nodo', 'Nodo', true], ['puerto', 'Puerto', true],
+        ['cto', 'CTO', true], ['coords_cto', 'Coordenadas CTO', true], ['nodo', 'Nodo', true], ['puerto', 'Puerto', true],
         ['cuadrilla', 'Cuadrilla', true], ['dni_tec1', 'DNI técnico 1 (vacío)', true], ['placa', 'Nro de placa (vacío)', true], ['contrata', 'Contrata', true]
     ].map(([k, n, def]) => ({ k, n, def })),
     breve: [
-        ['cuadrilla', 'Cuadrilla', true], ['trabajo', 'Trabajo', true], ['motivo_fin', 'Motivo de finalización', false], ['direccion', 'Dirección', true], ['coords', 'Coordenadas Phoenix', true],
-        ['cto', 'CTO', true], ['nodo', 'Nodo', false], ['puerto', 'Puerto', true]
+        ['cuadrilla', 'Cuadrilla', true], ['trabajo', 'Trabajo', true], ['motivo_fin', 'Motivo de finalización', false], ['direccion', 'Dirección', true], ['referencia', 'Referencia', true], ['coords', 'Coordenadas Phoenix', true],
+        ['cto', 'CTO', true], ['coords_cto', 'Coordenadas CTO', false], ['nodo', 'Nodo', false], ['puerto', 'Puerto', true]
     ].map(([k, n, def]) => ({ k, n, def }))
 };
 const campoPlantillaVisible = (tipo, k) => {
@@ -15554,8 +15555,56 @@ function tituloNatural(txt) {
         if (/\d/.test(w) || SIGLAS.includes(W.replace(/\./g, ''))) return W;
         if (pos > 0 && MENORES.includes(w)) return w;
         return w.charAt(0).toUpperCase() + w.slice(1);
-    }).replace(/\bUrbanizaci[oó]n\b/g, 'Urb.').replace(/\bAvenida\b/g, 'Av.')
+    }).replace(/(,\s*)(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(l[oa]s?|el) (Olivos|Victoria|Molina|Agustino|Perla|Punta)\b/g, (m, a, b) => a.charAt(0).toUpperCase() + a.slice(1) + ' ' + b)
+      .replace(/\bUrbanizaci[oó]n\b/g, 'Urb.').replace(/\bAvenida\b/g, 'Av.')
       .replace(/\b(Urb\.|Av\.|Jr\.|Calle|Pasaje)\s+(\p{Ll})/gu, (m, a, b) => `${a} ${b.toUpperCase()}`);
+}
+// Phoenix escribe la dirección en dos partes: "CALLE … (LOS OLIVOS, LIMA, LIMA) PISO 1||REFERENCIA: frente al parque".
+// A veces, en vez de calle, trae un código de ubicación de Google ("2222+22X"): no se entiende y se quita (el lugar exacto son las coordenadas).
+const RE_PLUS_CODE = /(^|[\s,(])[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?=$|[\s,)])/gi;
+function partesDireccion(d) {
+    const [a, ...b] = String((d && d.direccion) || '').split('||');
+    const limpio = t => t.replace(/\s+/g, ' ').replace(/\s+,/g, ',').replace(/^[\s,.\-]+|[\s,\-]+$/g, '');
+    const sinCodigo = a.replace(RE_PLUS_CODE, '$1');
+    let calle = limpio(sinCodigo.replace(/\(([^()]*),\s*(?:lima|callao)[^()]*\)/i, ' ')          // "(LOS OLIVOS, LIMA, LIMA)": el distrito ya va aparte
+        .replace(/\b(?:dpto|departamento)?\s*\/?\s*interior\s*(?:n\s*\/\s*a|s\s*\/\s*n|-)(?=\s|,|$)/gi, ' ').replace(/\s+y\s*,/gi, ',').replace(/\b(?:15|07)\d{3}\s*$/, ''));
+    const sinCalle = sinCodigo !== a && !/\d/.test(calle);      // traía el código y no queda ningún número (calle, Mz, lote)
+    if (!calle) calle = limpio(a);
+    const plano = t => t.normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    let ref = limpio(b.join(' ').replace(/^\s*referencia\s*:?/i, ''));
+    if (/^(n\s*\/?\s*a|s\s*\/?\s*n|ninguna|sin referencia|\.+)$/i.test(ref) || plano(ref) === plano(a)) ref = '';      // vacía o la misma dirección repetida
+    if (ref) { ref = ref.toLowerCase(); ref = ref.charAt(0).toUpperCase() + ref.slice(1); }
+    return { calle, referencia: ref, sinCalle };
+}
+// Una línea para las tarjetas: si la dirección no trae calle, la referencia ayuda más
+function lugarOrden(d) {
+    const p = partesDireccion(d), dis = String(d.distrito || '').trim();
+    return [dis, p.sinCalle && p.referencia ? 'Ref.: ' + p.referencia : p.calle].filter(Boolean).join(' · ');
+}
+// En algunas OT Phoenix llena la CTO con texto de más: "CAJA 1: WN-00A-0000001 LATITUD: -12.00 LONGITUD: -77.00". Aquí queda solo el código
+// (Zona agrupa por CTO: con el texto entero, dos clientes de la misma caja no se juntaban).
+const RE_CODIGO_CTO = /\b[A-Z]{1,4}-[A-Z0-9]{1,6}-\d{3,}\b/g;
+function codigoCto(texto) {
+    const t = String(texto || '').trim();
+    if (!/caja|latitud|longitud|coordenada/i.test(t)) return t;
+    const l = [...new Set(t.toUpperCase().match(RE_CODIGO_CTO) || [])];
+    return l.length ? l.join(' · ') : t;
+}
+// Coordenadas de la caja, si Phoenix las trae (en la CTO o en "COORDENADA CTO1"); con varias cajas, cada una con su código
+function coordenadasCto(tec) {
+    const l = {}, txt = String((tec && tec.cto) || '').toUpperCase(), cods = [...txt.matchAll(RE_CODIGO_CTO)];
+    cods.forEach((m, i) => {
+        const g = txt.slice(m.index, cods[i + 1] ? cods[i + 1].index : undefined).match(/LATITUD\s*:?\s*(-?\d+\.\d+)[\s\S]*?LONGITUD\s*:?\s*(-?\d+\.\d+)/);
+        if (g) l[m[0]] = `${g[1]}, ${g[2]}`;
+    });
+    ((tec && tec.cajas) || []).forEach(c => { const k = String(c.caja || '').toUpperCase(); if (k && c.gps && !l[k]) l[k] = String(c.gps).replace(',', ', '); });
+    const k = Object.keys(l);
+    return k.length === 1 ? l[k[0]] : k.map(x => `${x}: ${l[x]}`).join(' · ');
+}
+// "900000001 | 900000001" → una sola vez
+function telefonosSinRepetir(t) {
+    const vistos = new Set();
+    return String(t || '').split('|').map(x => x.trim()).filter(x => { const n = x.replace(/\D/g, '').replace(/^51(?=9\d{8}$)/, ''); return n && !vistos.has(n) && vistos.add(n); }).join(' | ') || String(t || '').trim();
 }
 // Los datos de la orden, por grupos: de aquí salen la ficha y el texto del reporte, así nunca dicen cosas distintas.
 // Una fila sin valor no sale; dni_tec1 y placa salen siempre (los llena el supervisor).
@@ -15563,7 +15612,7 @@ function gruposPlantilla(o, tipo) {
     const d = o.d || {};
     // Solo las coordenadas de Phoenix, sin enlace de mapa (la ubicación real la mandas aparte)
     const coords = o.lat !== null && o.lat !== undefined ? `${o.lat}, ${o.lon}` : '';
-    const direccion = tituloNatural(String(d.direccion || '').split('||')[0].trim());
+    const dir = partesDireccion(d), direccion = tituloNatural(dir.calle);
     // El distrito solo se agrega si la dirección no lo trae ya
     const sinTildes = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const lugar = d.distrito && !sinTildes(direccion).includes(sinTildes(d.distrito)) ? `${direccion} – ${tituloNatural(d.distrito)}` : direccion;
@@ -15579,16 +15628,16 @@ function gruposPlantilla(o, tipo) {
         fecha_programada: ['Fecha programada', d.fecha_programada], fecha_estado: ['Último cambio de estado', d.fecha_estado],
         fecha_visita: ['Fecha de visita', d.fecha_visita], fecha_solicitud: ['Fecha de solicitud', d.fecha_solicitud],
         cliente: ['Cliente', [tituloNatural(d.cliente), d.tipo_cliente && `(${tituloNatural(d.tipo_cliente)})`].filter(Boolean).join(' ')],
-        dni: ['DNI', d.dni_cliente], telefono: ['Teléfono', d.telefono], correo: ['Correo', o.correo], direccion: ['Dirección', lugar], region: ['Región', tituloNatural(d.region)], coords: ['Coordenadas Phoenix', coords],
-        cto: ['CTO', String(tec.cto || '').trim()], nodo: ['Nodo', tituloNatural(tec.nodo)], puerto: ['Puerto', String(tec.puerto || '').trim()],
+        dni: ['DNI', d.dni_cliente], telefono: ['Teléfono', telefonosSinRepetir(d.telefono)], correo: ['Correo', o.correo], direccion: ['Dirección', lugar], referencia: ['Referencia', dir.referencia], region: ['Región', tituloNatural(d.region)], coords: ['Coordenadas Phoenix', coords],
+        cto: ['CTO', codigoCto(tec.cto)], coords_cto: ['Coordenadas CTO', coordenadasCto(tec)], nodo: ['Nodo', tituloNatural(tec.nodo)], puerto: ['Puerto', String(tec.puerto || '').trim()],
         cuadrilla: ['Cuadrilla', cuadrilla], dni_tec1: ['DNI técnico 1', mano.dni_tec1 || ''], placa: ['Nro de placa', mano.placa || ''],
         contrata: ['Contrata', partnerDe(d.proveedor || '')]      // sin "SGA": es el sistema, no la contrata
     };
     const grupos = tipo === 'breve'
-        ? [['breve', 'Resumen', 'file-text', ['cuadrilla', 'trabajo', 'motivo_fin', 'direccion', 'coords', 'cto', 'puerto', 'nodo']]]
+        ? [['breve', 'Resumen', 'file-text', ['cuadrilla', 'trabajo', 'motivo_fin', 'direccion', 'referencia', 'coords', 'cto', 'coords_cto', 'puerto', 'nodo']]]
         : [['orden', 'Orden', 'file-text', ['tipo_sup', 'ticket', 'pedido', 'trabajo', 'estado', 'motivo_fin', 'producto', 'fecha_programada', 'fecha_estado', 'fecha_visita', 'fecha_solicitud']],
-            ['cliente', 'Cliente', 'user', ['cliente', 'dni', 'telefono', 'correo', 'direccion', 'region', 'coords']],
-            ['red', 'Red', 'network', ['cto', 'nodo', 'puerto']],
+            ['cliente', 'Cliente', 'user', ['cliente', 'dni', 'telefono', 'correo', 'direccion', 'referencia', 'region', 'coords']],
+            ['red', 'Red', 'network', ['cto', 'coords_cto', 'nodo', 'puerto']],
             ['cuadrilla', 'Cuadrilla', 'users', ['cuadrilla', 'dni_tec1', 'placa', 'contrata']]];
     return grupos.map(([k, n, icono, claves]) => ({ k, n, icono, claves, filas: claves
         .filter(c => campoPlantillaVisible(tipo, c) && (f[c][1] || CAMPOS_A_MANO.includes(c)))
@@ -15600,8 +15649,8 @@ function textoPlantilla(o, tipo) {
     if (tipo === 'breve') {
         const v = {};
         grupos[0].filas.forEach(x => { v[x.k] = x.v; });
-        return [`*OT ${d.orden || '-'}*` + (v.cuadrilla ? ` · ${v.cuadrilla}` : ''), v.trabajo, v.motivo_fin && `Finalizó: ${v.motivo_fin}`, v.direccion, v.coords && `Coordenadas Phoenix: ${v.coords}`,
-            [v.cto && 'CTO ' + v.cto, v.puerto && 'Puerto ' + v.puerto, v.nodo && 'Nodo ' + v.nodo].filter(Boolean).join(' · ')].filter(Boolean).join('\n').trim();
+        return [`*OT ${d.orden || '-'}*` + (v.cuadrilla ? ` · ${v.cuadrilla}` : ''), v.trabajo, v.motivo_fin && `Finalizó: ${v.motivo_fin}`, v.direccion, v.referencia && `Referencia: ${v.referencia}`, v.coords && `Coordenadas Phoenix: ${v.coords}`,
+            [v.cto && 'CTO ' + v.cto, v.puerto && 'Puerto ' + v.puerto, v.nodo && 'Nodo ' + v.nodo].filter(Boolean).join(' · '), v.coords_cto && `Coordenadas CTO: ${v.coords_cto}`].filter(Boolean).join('\n').trim();
     }
     return [`*DATOS DE LA ORDEN DE TRABAJO ${d.orden || ''}*`.trim()]
         .concat(grupos.filter(g => g.filas.length).map(g => g.filas.map(x => `*${x.n}:* ${x.v}`).join('\n'))).join('\n\n').trim();
@@ -16112,7 +16161,7 @@ function renderRuta() {
 
     if (orden.length) lista.innerHTML = orden.map(o => {
         const d = o.d, i = rutaOrdenes.indexOf(o), sup = supervisadaRuta(o), sel = i === rutaSeleccion;
-        const lugar = [d.distrito, d.direccion ? d.direccion.split('||')[0] : ''].filter(Boolean).join(' · ');
+        const lugar = lugarOrden(d);
         return `
         <div id="ruta-item-${i}" class="bg-white rounded-xl border ${sel ? 'border-blue-500 ring-2 ring-blue-200' : 'border-slate-200'} shadow-sm p-3 cursor-pointer ${sup ? 'bg-slate-50' : ''}" onclick="seleccionarRuta(${i})">
             <div class="flex items-start gap-2.5">
@@ -16269,7 +16318,7 @@ function pintarFichaPin() {
     const caja = document.getElementById('ruta-ficha');
     if (!o) { caja.classList.add('hidden'); return; }
     const d = o.d, i = rutaSeleccion;
-    const lugar = [d.distrito, d.direccion ? d.direccion.split('||')[0] : ''].filter(Boolean).join(' · ');
+    const lugar = lugarOrden(d);
     caja.innerHTML = `
         <div class="bg-white rounded-xl shadow-xl border border-slate-200 p-3">
             <div class="flex items-start gap-2.5">
@@ -16685,6 +16734,7 @@ function filaPlantillaHtml(f) {
     const mano = CAMPOS_A_MANO.includes(f.k), d = plantillaOrden.d;
     let valor = esc(f.v);
     if (f.k === 'estado' && d.estado) valor = `<span class="dor-estado ${claseEstadoRuta(d.estado)}">${esc(tituloNatural(d.estado))}</span>${d.prioridad ? ` <span class="whitespace-nowrap">prioridad ${esc(String(d.prioridad).toLowerCase())}</span>` : ''}`;
+    if (f.k === 'direccion' && partesDireccion(d).sinCalle) valor += '<span class="dor-ayuda">Phoenix no trae calle y número. Guíate por la referencia y las coordenadas.</span>';
     if (mano) valor = `<input type="text" data-mano="${f.k}" value="${esc(f.v)}" oninput="escribirEnPlantilla('${f.k}', this.value)" placeholder="Por completar" aria-label="${f.n}" autocomplete="off" ${f.k === 'placa' ? 'maxlength="10" autocapitalize="characters"' : 'maxlength="12" inputmode="numeric"'}>`;
     return `<div class="dor-fila ${mano ? 'dor-mano' : ''}"><dt>${f.n}</dt><dd>${valor}</dd>
         <button type="button" data-copia="${f.k}" onclick="copiarDatoPlantilla('${f.k}', this)" class="dor-copiar ${mano && !f.v ? 'invisible' : ''}" aria-label="Copiar ${f.n}"><i data-lucide="copy" class="w-4 h-4"></i></button></div>`;
@@ -16908,7 +16958,7 @@ function ctoCandidatasTec(t) {
 }
 function ctoDeTec(t) {
     if (!t) return '';
-    if (t.cto && ctoValida(t.cto)) return String(t.cto).trim().toUpperCase();
+    if (t.cto && ctoValida(t.cto)) return codigoCto(t.cto).toUpperCase();
     const c = (t.cajas || []).map(k => String(k.caja || '').trim()).find(ctoValida);
     if (c) return c.toUpperCase();
     const cand = ctoCandidatasTec(t);
@@ -17381,7 +17431,7 @@ function itemsZona() {
                 titulo: (x.emp === 'I' ? 'Instalación' : x.emp === 'P' ? 'Postventa' : 'Avería') + ' · OT ' + orden, detalle: x.tipo || '', fecha: x.fsol || '', estado: x.estado || '', x }); });
     }
     // CTO guardada en el servidor; si no, la que ya conozca este celular
-    items.forEach(x => { const s = x.x; if (!s || !x.orden) return; if (s.cto !== undefined) x.cto = s.cto; if (!s.cto && s.cand) x.ctoCand = s.cand; });
+    items.forEach(x => { const s = x.x; if (!s || !x.orden) return; if (s.cto !== undefined) x.cto = s.cto && codigoCto(s.cto); if (!s.cto && s.cand) x.ctoCand = s.cand; });
     items.forEach(x => { if (x.cto || x.ctoCand || !x.orden) return; if (zona.cto[x.orden] !== undefined) x.cto = zona.cto[x.orden]; if (zona.ctoCand[x.orden]) x.ctoCand = zona.ctoCand[x.orden]; });
     const vig = vigiladaActual();
     if (vig && zona.hist) { const vistos = new Set(vig.vistos || []); items.forEach(x => { if (x.orden && x.fuente !== 'sup' && !vistos.has(x.orden)) x.nueva = true; }); }
