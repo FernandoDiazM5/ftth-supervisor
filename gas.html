@@ -7152,7 +7152,7 @@ function yoMapaPunto(id) { irAMiUbicacion(y => { const m = mapasPunto[id]; if (!
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2027-01-02 09:03';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2027-01-02 13:15';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -11989,6 +11989,8 @@ async function procesarVivoSgs() {
                 let r;
                 try { r = await apiSgsEscribe(llamarApiSinBarra, 'sgsIniciar', { borrador_id: bid, fuente: v.fuente, usar_abierta: v.usar_abierta || '' }); }
                 catch (e) { break; }
+                // Se canceló mientras SGS la creaba: nadie más la cerraría
+                if (!sgsVivo[bid]) { if (r.ok && r.propia && r.sgs_id && r.estado === 'en_proceso') setTimeout(() => anularSgs(r.sgs_id, r.codigo), 300); continue; }
                 v.intentos = (v.intentos || 0) + 1;
                 if (r.propia !== undefined) v.propia = !!r.propia;
                 Object.assign(v, { estado: r.estado || (r.ok ? 'en_proceso' : 'error'), sgs_id: r.sgs_id || v.sgs_id || '', codigo: r.codigo || v.codigo || '',
@@ -12097,20 +12099,6 @@ function iniciarVivoSgsUnaVez() {
     setInterval(traerSgsDia, 10 * 60000);
     setTimeout(traerSgsDia, 8000);
     setTimeout(avisoAbiertasSgs, 15000);
-    // Cancelar la supervisión en curso: si la creó la app en SGS, se ofrece anularla allá también
-    const cancelarOriginal = window.cancelarActual;
-    if (typeof cancelarOriginal === 'function') {
-        window.cancelarActual = function () {
-            const bid = typeof borradorId !== 'undefined' ? borradorId : null;
-            const v = bid && sgsVivo ? sgsVivo[bid] : null;
-            const r = cancelarOriginal.apply(this, arguments);
-            if (v && (typeof borradorId === 'undefined' || borradorId !== bid)) {     // se canceló de verdad
-                delete sgsVivo[bid]; guardarVivoSgs(); pintarVivoSgs();
-                if (v.sgs_id && v.propia && v.estado === 'en_proceso') setTimeout(() => anularSgs(v.sgs_id, v.codigo), 300);
-            }
-            return r;
-        };
-    }
     window.addEventListener('online', () => { procesarVivoSgs(); procesarSgs(); });
 }
 
@@ -12278,6 +12266,18 @@ async function anularSgs(sgsId, codigo) {
     if (r && r.ok) { cerrarEnSgsHist(sgsId, 'Anulada'); traerSgsDia({ forzar: true }); }
     return !!(r && r.ok);
 }
+// Se canceló o eliminó un borrador: se olvida su enlace y, si la app la creó en SGS, se ofrece anularla allá también.
+// Si no se anula (o SGS no responde), sigue en Supervisiones › En proceso con su botón Anular.
+async function soltarVivoSgs(bid) {
+    if (!bid) return;
+    await cargarVivoSgs();
+    const v = sgsVivo && sgsVivo[bid];
+    if (!v) return;
+    delete sgsVivo[bid];
+    guardarVivoSgs(); pintarVivoSgs();
+    if (v.sgs_id && v.propia && v.estado === 'en_proceso' && !v.cierre) await anularSgs(v.sgs_id, v.codigo);
+    else pintarAbiertasSgs();
+}
 // La OT cambió después de crearla en SGS: se anula la anterior y se crea otra con la OT nueva
 async function anularYRecrearVivoSgs() {
     const bid = typeof borradorId !== 'undefined' ? borradorId : null;
@@ -12374,7 +12374,7 @@ function accionesAbiertaSgs(f) {
     const continuar = `<button type="button" onclick="continuarAbiertaSgs('${escJs(String(f.id))}','${escJs(String(f.orden || ''))}')" class="${b} ${f.sup_app ? 'border border-slate-300 bg-white text-slate-700' : 'bg-blue-600 text-white'}">Continuar</button>`;
     return `<div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
         ${puedeSgsNueva() ? cerrar + continuar : ''}
-        ${f.de_app && funcionPermitida('historial.anular') ? `<button type="button" onclick="anularSgs('${escJs(String(f.id))}','${escJs(f.codigo || '')}'))" class="${b} ml-auto text-red-700 bg-white">Anular</button>` : ''}
+        ${f.de_app && funcionPermitida('historial.anular') ? `<button type="button" onclick="anularSgs('${escJs(String(f.id))}','${escJs(f.codigo || '')}')" class="${b} ml-auto text-red-700 bg-white">Anular</button>` : ''}
     </div>`;
 }
 
@@ -24460,8 +24460,10 @@ async function guardarParaDespues() {
 
 async function cancelarActual() {
     if (!await preguntar('¿Cancelar esta supervisión? Se borran sus datos y fotos (no afecta a las guardadas).', { si: 'Cancelar y borrar', no: 'Seguir con ella', peligro: true })) return;
+    const bid = borradorId;
     nuevaInspeccion();
     mostrarToast('Supervisión cancelada');
+    await soltarVivoSgs(bid);
 }
 
 // Si hay una en curso, pregunta antes: guardarla, cancelarla o seguir con ella
@@ -24480,7 +24482,7 @@ async function resolverEnCurso(opcion) {
     accionPendiente = null;
     if (opcion === 'seguir') return;
     if (opcion === 'guardar') { try { await apartarActual(); } catch (e) { return; } }
-    else nuevaInspeccion();
+    else { const bid = borradorId; nuevaInspeccion(); await soltarVivoSgs(bid); }
     if (accion) await accion();
 }
 
@@ -24509,6 +24511,7 @@ async function eliminarInconclusa(id) {
     if (!await preguntar('¿Eliminar esta supervisión sin terminar? Se borran sus datos y fotos.', { si: 'Eliminar', peligro: true })) return;
     await guardarListaInconclusas((await listaInconclusas()).filter(x => x.id !== id));
     mostrarToast('Eliminada');
+    await soltarVivoSgs(id);
 }
 
 function limpiarCamposPegado() {
