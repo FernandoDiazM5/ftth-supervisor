@@ -2427,8 +2427,8 @@ return {createIcons:createIcons,icons:I};})();</script>
                     <div class="px-1">
                         <p class="hidden sm:block text-[12px] font-bold uppercase tracking-wider text-blue-600">Paso 3 de 5</p>
                         <h2 class="text-lg font-extrabold text-slate-800">Inspección</h2>
-                        <p class="text-xs text-slate-500">Marca lo que revisaste en cada rubro. Lo que no marques queda «Sin revisar».</p>
-                        <p id="checklist-avance" class="mt-1.5 text-[13px] font-semibold text-amber-800"></p>
+                        <p class="text-xs text-slate-500">Marca lo que revisaste en cada rubro. Lo que no marques queda «Sin revisar»: puedes continuar sin tocarlo.</p>
+                        <p id="checklist-avance" class="mt-1.5 text-[13px] font-semibold text-slate-600"></p>
                         <p id="checklist-frio" class="hidden mt-1.5 text-xs text-sky-900 bg-sky-50 border border-sky-200 rounded-lg px-2.5 py-1.5"><i data-lucide="snowflake" class="ico"></i> En frío solo se evalúa el trabajo realizado: EPP, EPS y herramientas no aplican porque el técnico ya no está.</p>
                         <!-- En frío: comparar con lo que subió la cuadrilla en Phoenix (vistas/fotos-phoenix.js) -->
                         <button type="button" id="fotos-frio" onclick="abrirFotosPhoenix(document.getElementById('nro_orden').value)" class="hidden mt-2 w-full min-h-[44px] rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-sm font-bold px-3 flex items-center justify-center gap-2"><i data-lucide="images" class="w-4 h-4"></i>Ver las fotos que subió la cuadrilla en Phoenix</button>
@@ -2553,6 +2553,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                                             <option value="🟢 CONFORME (Cumple estándares)">CONFORME (Cumple estándares)</option>
                                             <option value="🟡 OBSERVADO (Requiere subsanación)">OBSERVADO (Requiere subsanación)</option>
                                             <option value="🔴 NO CONFORME (Falta crítica / Penalidad)">NO CONFORME (Falta crítica / Penalidad)</option>
+                                            <option value="SIN REVISAR (No se verificó el checklist)">SIN REVISAR (No se verificó el checklist)</option>
                                         </select>
                                         <div id="dictamen-motivo-caja" class="hidden mt-2">
                                             <p id="dictamen-calculado" class="text-[13px] text-amber-800"></p>
@@ -2728,6 +2729,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                         <option value="Observado">Observados</option>
                         <option value="No Conforme">No conformes</option>
                         <option value="Conforme (Cumple">Conformes</option>
+                        <option value="Sin revisar">Sin revisar</option>
                     </select>
                     <select id="filtro-subsanado" onchange="renderHistorial()" class="bg-slate-50 border border-slate-300 rounded-xl px-2 py-2 text-xs font-semibold outline-none" aria-label="Filtrar por subsanación">
                         <option value="TODOS">Subsanación: todas</option>
@@ -2775,6 +2777,7 @@ return {createIcons:createIcons,icons:I};})();</script>
                 <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                     <p class="text-xs text-slate-500 font-medium">Supervisiones</p>
                     <p id="stat-total" class="text-2xl font-extrabold text-slate-800 mt-1">0</p>
+                    <p id="stat-sinrev" class="text-[12px] text-slate-500 empty:hidden"></p>
                 </div>
                 <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                     <p class="text-xs text-emerald-600 font-medium">Conformes</p>
@@ -4682,7 +4685,7 @@ const PARTNERS = ["BIO", "BMP", "CÉSPEDES", "DATANTENNA", "DIGETEL", "KAJOMI", 
 
 const PREFS_IDS = ['supervisor_nombre', 'f_tipo_servicio', 'f_asignado', 'f_sector', 'f_area', 'f_tipo_revision', 'f_tipo_sup', 'q_provincia', 'q_subsanacion'];
 
-const DICTAMENES = ['🟢 CONFORME (Cumple estándares)', '🟡 OBSERVADO (Requiere subsanación)', '🔴 NO CONFORME (Falta crítica / Penalidad)'];
+const DICTAMENES = ['🟢 CONFORME (Cumple estándares)', '🟡 OBSERVADO (Requiere subsanación)', '🔴 NO CONFORME (Falta crítica / Penalidad)', 'SIN REVISAR (No se verificó el checklist)'];
 
 
 // sync/sync.js — Sincronización con Google Sheets: cola offline, envío, descarga e indicador.
@@ -6224,6 +6227,7 @@ const ESTADOS = {
     conforme:  { texto: 'Conforme',  clase: 'bg-emerald-100 text-emerald-800' },
     observado: { texto: 'Observado', clase: 'bg-amber-100 text-amber-800' },
     noconforme:{ texto: 'No conforme', clase: 'bg-red-100 text-red-800' },
+    sinrevisar:{ texto: 'Sin revisar', clase: 'bg-slate-200 text-slate-700' },
     pendiente: { texto: 'Pendiente', clase: 'bg-amber-100 text-amber-800' },
     subsanado: { texto: 'Subsanado', clase: 'bg-emerald-100 text-emerald-800' },
     vencido:   { texto: 'Vencido',   clase: 'bg-red-100 text-red-700' },
@@ -6231,7 +6235,7 @@ const ESTADOS = {
     qwin:      { texto: 'Q-WIN',     clase: 'bg-red-600 text-white' }
 };
 const chipEstado = (clave, texto) => `<span class="inline-block text-[12px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${ESTADOS[clave].clase}">${esc(texto || ESTADOS[clave].texto)}</span>`;
-const estadoDeDictamen = d => String(d).includes('CONFORME (Cumple') ? 'conforme' : String(d).includes('OBSERVADO') ? 'observado' : 'noconforme';
+const estadoDeDictamen = d => String(d).includes('CONFORME (Cumple') ? 'conforme' : String(d).includes('OBSERVADO') ? 'observado' : String(d).includes('SIN REVISAR') ? 'sinrevisar' : 'noconforme';
 const chipDictamen = d => chipEstado(estadoDeDictamen(d));
 const chipDias = d => d === null ? '' : `<span class="inline-block text-[12px] font-bold px-2 py-0.5 rounded-full ${d > 7 ? 'bg-red-100 text-red-700' : d > 3 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}">${d === 0 ? 'hoy' : d + ' d'}</span>`;
 const diasDesdeFecha = f => { const d = fechaDe(f); return d ? Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000)) : null; };
@@ -6562,7 +6566,7 @@ function irAPaso(n, desplazar = true) {
     document.querySelectorAll('#audit-form [data-paso]').forEach(div =>
         div.classList.toggle('hidden', Number(div.dataset.paso) !== pasoActual));
     aplicarModalidad();
-    if (pasoActual === PASOS.length) { ponerAlDiaPenalidades(); renderPenActuales(); pintarResumenForms(); renderResumen(); }
+    if (pasoActual === PASOS.length) { recalcularDictamen(); ponerAlDiaPenalidades(); renderPenActuales(); pintarResumenForms(); renderResumen(); }
     if (pasoActual === 1) { pintarResumenOrden(); actualizarMapaGPS(); }   // el mapa necesita estar visible para medir su ancho
     mostrarErrores([]);
     renderBarraPasos();
@@ -6591,7 +6595,6 @@ function pasoAnterior() {
 function faltaMinimoPaso(n) {
     const v = id => ((document.getElementById(id) || {}).value || '').trim();
     if (n === 2) return !(v('cuadrilla_sel') || v('movil') || v('tec1_nombre'));
-    if (n === 3 && rubrosSinRevisar().length) return true;
     if (n === 3) {   // un rubro marcado "Incorrecto" debe decir qué falla
         return [...document.querySelectorAll('#categorias-container input.status-radio[value="Incorrecto"]:checked')].some(r => {
             const key = r.name.replace(/^status_/, '');
@@ -6610,14 +6613,15 @@ function renderBarraPasos() {
         // ✓ solo si el paso tiene lo mínimo; "!" rojo si hay un dato que corregir, "!" ámbar si falta algo
         const conError = visto && (errores[p.n] || []).length > 0;
         const falta = visto && !conError && faltaMinimoPaso(p.n);
-        const listo = visto && !conError && !falta && p.n < PASOS.length;
+        const parcial = visto && !conError && !falta && p.n === 3 && rubrosSinRevisar().length > 0;   // no es un error: se puede guardar así
+        const listo = visto && !conError && !falta && !parcial && p.n < PASOS.length;
         const circulo = activo ? 'bg-blue-600 text-white ring-4 ring-blue-100'
             : conError ? 'bg-red-100 text-red-700 border border-red-300'
             : falta ? 'bg-amber-100 text-amber-800 border border-amber-300'
             : listo ? 'bg-emerald-100 text-emerald-700 border border-emerald-300'
             : 'bg-white text-slate-500 border border-slate-300';
-        const marca = activo ? p.n : (conError || falta) ? '!' : listo ? '✓' : p.n;
-        const estado = activo ? '' : conError ? ' (con datos por corregir)' : falta ? ' (falta completar)' : listo ? ' (listo)' : '';
+        const marca = activo ? p.n : (conError || falta) ? '!' : listo ? '✓' : parcial ? '–' : p.n;
+        const estado = activo ? '' : conError ? ' (con datos por corregir)' : falta ? ' (falta completar)' : listo ? ' (listo)' : parcial ? ' (quedan rubros sin revisar)' : '';
         return `<button type="button" onclick="irAPaso(${p.n})" aria-label="Paso ${p.n}: ${p.corto}${estado}" ${activo ? 'aria-current="step"' : ''} class="paso-btn flex flex-col items-center justify-center gap-0.5 rounded-xl px-0.5">
             <span class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-extrabold ${circulo}">${marca}</span>
             <span class="text-[12px] leading-tight truncate max-w-full ${activo ? 'font-bold text-blue-700' : conError ? 'font-semibold text-red-700' : falta ? 'font-semibold text-amber-800' : 'text-slate-600'}">${p.corto}</span>
@@ -6714,7 +6718,7 @@ function renderResumen() {
             ${document.getElementById('tipo_cuadrilla').value === '2' && v('tec2_nombre') ? fila('Técnico 2', esc(`${v('tec2_nombre')} · ${v('tec2_dni')}`)) : ''}
             ${fila('Movilidad', esc(v('veh_estado') || 'Sin verificar'))}
             ${fila('Unidad', esc([v('veh_placa'), v('f_tipo_unidad'), v('f_estado_vehiculo')].filter(Boolean).join(' · ')))}`}
-            ${fila('Rubros sin revisar', rubrosSinRevisar().length ? `<span class="text-amber-800">${rubrosSinRevisar().map(k => esc(catalogoFallas[k].titulo)).join('<br>')}</span>` : 'Ninguno')}
+            ${fila('Rubros sin revisar', rubrosSinRevisar().length ? `<span class="text-slate-600">${rubrosSinRevisar().map(k => esc(catalogoFallas[k].titulo)).join('<br>')}</span>` : 'Ninguno')}
             ${fila('Faltas del checklist', fallas.length)}
             ${fila('Otras observaciones', obsLibres.length)}
             ${fila('Fotos', fotosActuales.length)}
@@ -7158,7 +7162,7 @@ function yoMapaPunto(id) { irAMiUbicacion(y => { const m = mapasPunto[id]; if (!
 
 // ui/permisos.js — Detecta por qué no abre la cámara o la galería y explica dónde dar el permiso.
 
-const APP_VERSION = '2026-12-31 15:44';   // build.py la reemplaza por la fecha y hora del build
+const APP_VERSION = '2027-01-02 09:03';   // build.py la reemplaza por la fecha y hora del build
 const URL_PWA = 'https:\/\/fernandodiazm5.github.io/ftth-supervisor/';
 
 // Cómo se abrió la app: cada forma tiene sus propios permisos
@@ -8649,8 +8653,8 @@ function pintarRevision() {
     });
     const el = document.getElementById('checklist-avance'), faltan = rubrosSinRevisar().length;
     if (!el) return;
-    el.textContent = faltan ? `${activos.length - faltan} de ${activos.length} rubros revisados. Lo que quede sin revisar saldrá así en el reporte.` : `Los ${activos.length} rubros están revisados.`;
-    el.className = `mt-1.5 text-[13px] font-semibold ${faltan ? 'text-amber-800' : 'text-emerald-700'}`;
+    el.textContent = faltan ? `${activos.length - faltan} de ${activos.length} rubros revisados. Lo demás saldrá «Sin revisar» en el reporte.` : `Los ${activos.length} rubros están revisados.`;
+    el.className = `mt-1.5 text-[13px] font-semibold ${faltan ? 'text-slate-600' : 'text-emerald-700'}`;
 }
 // Tocar otra vez la opción marcada la quita: el rubro vuelve a "Sin revisar"
 function tocarRubro(input, key) {
@@ -10451,17 +10455,19 @@ function hayFaltasEnFormulario() {
     return marcadas || docs || obsLibres.length > 0;
 }
 
-// Resultado que corresponde a lo marcado: 0 conforme · 1 observado · 2 no conforme
+// Sin ningún rubro revisado (ni Correcto ni Incorrecto) no se puede decir que está conforme: queda "Sin revisar" y no impide guardar (Fernando, 02/01/2027)
+const nadaRevisado = () => !rubrosActivos().some(c => ['Correcto', 'Incorrecto'].includes(estadoRubro(c)));
+// Resultado que corresponde a lo marcado: 0 conforme · 1 observado · 2 no conforme · 3 sin revisar
 function nivelCalculado() {
     const qwin = document.getElementById('enviado_qwin').checked;
     const pens = qwin ? penActuales.filter(x => x.grav) : [];
     if (pens.some(x => x.grav === 'Muy grave')) return 2;
-    return hayFaltasEnFormulario() || pens.length ? 1 : 0;
+    return hayFaltasEnFormulario() || pens.length ? 1 : nadaRevisado() ? 3 : 0;
 }
 function recalcularDictamen() {
     const el = document.getElementById('dictamen'), nivel = nivelCalculado();
-    // Con una falla o penalidad no puede quedar Conforme, aunque se haya elegido a mano
-    if (dictamenManual && nivel && el.value === DICTAMENES[0]) dictamenManual = false;
+    // Con una falla o penalidad, o sin revisar nada, no puede quedar Conforme aunque se haya elegido a mano; ni "Sin revisar" si algo se revisó
+    if (dictamenManual && ((nivel && el.value === DICTAMENES[0]) || (nivel !== 3 && el.value === DICTAMENES[3]))) dictamenManual = false;
     if (!dictamenManual) el.value = DICTAMENES[nivel];
     pintarMotivoResultado();
 }
@@ -10469,7 +10475,7 @@ function recalcularDictamen() {
 const resultadoCambiado = () => dictamenManual && document.getElementById('dictamen').value !== DICTAMENES[nivelCalculado()];
 function pintarMotivoResultado() {
     const el = document.getElementById('dictamen'), caja = document.getElementById('dictamen-motivo-caja');
-    [...el.options].forEach(o => { o.disabled = o.value === DICTAMENES[0] && nivelCalculado() > 0; });
+    [...el.options].forEach(o => { o.disabled = (o.value === DICTAMENES[0] && nivelCalculado() > 0) || (o.value === DICTAMENES[3] && nivelCalculado() !== 3); });
     if (!caja) return;
     caja.classList.toggle('hidden', !resultadoCambiado());
     document.getElementById('dictamen-calculado').textContent = 'Por lo que marcaste corresponde: ' + sinColor(DICTAMENES[nivelCalculado()]);
@@ -10567,9 +10573,6 @@ function validarAntesDeGuardar() {
             if (document.getElementById(ap) && v(ap) === 'Técnico 2') err.push([ap, `${cb.dataset.item}: ${T2}`]);
         });
     });
-    // Sin ningún rubro revisado no se puede decir que está conforme
-    if (v('dictamen') === DICTAMENES[0] && !rubrosActivos().some(c => ['Correcto', 'Incorrecto'].includes(estadoRubro(c))))
-        err.push(['categorias-container', 'No revisaste ningún rubro: marca lo que verificaste para guardar como Conforme']);
     if (resultadoCambiado() && !v('dictamen_motivo')) err.push(['dictamen_motivo', 'Cambiaste el resultado: escribe el motivo']);
     err.push(...fallasPenalizadasSinFoto());
     if (!hayT2 && v('tec1_nombre') && obsLibres.some(o => o.aplica === 'Técnico 2')) err.push(['obs_texto', 'Otras observaciones: ' + T2.replace('cambia a quién corresponde', 'quítala y agrégala al Técnico 1')]);
@@ -11253,7 +11256,7 @@ function textoObservacionForms(reg) {
     if (reg.vehiculo.estado === 'Sin Movilidad') d.push('Sin movilidad');
     let t = partes.length || d.length ? 'Se observa: ' + [...partes, ...d].join('; ') + '.' : (/FR[IÍ]O/i.test(reg.modalidad || '') ? 'Trabajo ejecutado conforme a los estándares técnicos.' : reg.tec1.nombre || reg.contrata ? 'Cuadrilla cumple con EPP, EPS, herramientas y estándares técnicos.' : 'Supervisión sin datos de cuadrilla en campo.');
     if (reg.notas) t += ' ' + reg.notas;
-    if (!partes.length && !d.length && (reg.sin_revisar || []).length) t = `Conforme en lo revisado. No revisado: ${reg.sin_revisar.join(', ')}.`;
+    if (!partes.length && !d.length && (reg.sin_revisar || []).length) t = sinRevisarNada(reg.dictamen) ? 'No se revisó el checklist.' : `Conforme en lo revisado. No revisado: ${reg.sin_revisar.join(', ')}.`;
     if (reg.qwin) t += fechaHecho(reg.qwin_registrado) ? ' Penalidad registrada en QWIN.' : ' Procede penalidad en QWIN.';
     else if (reg.reportado) t += fechaHecho(reg.contrata_avisada) ? ' Se avisó al supervisor de contrata para subsanación.' : ' Corresponde a la contrata subsanar.';
     return t;
@@ -12671,11 +12674,12 @@ function fechaDe(txt) {
     return m ? new Date(+m[3], m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)) : null;
 }
 
+const sinRevisarNada = d => String(d).includes('SIN REVISAR');     // no se revisó el checklist: ni conforme ni con observaciones
 const colorDictamen = d => String(d).includes('CONFORME (Cumple') ? 'bg-emerald-100 text-emerald-800'
-    : String(d).includes('OBSERVADO') ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800';
-const dictamenCorto = d => String(d).includes('CONFORME (Cumple') ? 'Conforme' : String(d).includes('OBSERVADO') ? 'Observado' : String(d).includes('NO CONFORME') ? 'No conforme' : esc(d || '-');
+    : String(d).includes('OBSERVADO') ? 'bg-amber-100 text-amber-800' : sinRevisarNada(d) ? 'bg-slate-200 text-slate-700' : 'bg-red-100 text-red-800';
+const dictamenCorto = d => String(d).includes('CONFORME (Cumple') ? 'Conforme' : String(d).includes('OBSERVADO') ? 'Observado' : String(d).includes('NO CONFORME') ? 'No conforme' : sinRevisarNada(d) ? 'Sin revisar' : esc(d || '-');
 const sinColor = d => String(d || '').replace(/^[^A-Za-zÁÉÍÓÚÑ]+/, '');          // el resultado se guarda con un círculo de color: en pantalla lo dice el color del rótulo
-const esObservada = s => !String(s.dictamen).includes('CONFORME (Cumple');
+const esObservada = s => !String(s.dictamen).includes('CONFORME (Cumple') && !sinRevisarNada(s.dictamen);
 
 function supervisionesFiltradas() {
     const v = id => document.getElementById(id).value;
@@ -13685,12 +13689,13 @@ function renderEstadisticas() {
     llenarSelectContratas('est-contrata', supervisiones.map(s => s.contrata));
     const lista = supervisionesEst();
     const conforme = s => String(s.dictamen || '').includes('CONFORME (Cumple');
-    const ok = lista.filter(conforme).length;
+    const ok = lista.filter(conforme).length, sinRev = lista.filter(s => sinRevisarNada(s.dictamen)).length;
     const poner = (id, n) => { document.getElementById(id).textContent = n; };
     poner('stat-total', lista.length);
     poner('stat-ok', ok);
-    poner('stat-obs', lista.length - ok);
-    poner('stat-pend', lista.filter(s => !conforme(s) && !s.subsanado).length);
+    poner('stat-obs', lista.length - ok - sinRev);
+    poner('stat-sinrev', sinRev ? `${sinRev} sin revisar` : '');
+    poner('stat-pend', lista.filter(s => esObservada(s) && !s.subsanado).length);
 
     // Se cuenta desde las observaciones: ya vienen repartidas (cada técnico, lo suyo; lo de "Ambos", a los dos)
     const ids = new Set(lista.map(s => String(s.id)));
@@ -14153,11 +14158,12 @@ function listaContratas() {
     supervisiones.forEach(s => { const k = partnerClave(s.contrata); if (k) (mapa[k] = mapa[k] || []).push(s); });
     return Object.entries(mapa).map(([partner, sups]) => {
         sups.sort(porFecha);
+        const revisadas = sups.filter(s => !sinRevisarNada(s.dictamen)).length;      // lo no revisado no suma ni resta conformidad
         const conformes = sups.filter(s => estadoDeDictamen(s.dictamen) === 'conforme').length;
         const cuadrillas = [...new Set(sups.map(claveDeSup).filter(Boolean))];
         const tecs = new Set();
         sups.forEach(s => [s.tec1, s.tec2].forEach(t => { if (t && t.nombre) tecs.add(t.key || t.nombre); }));
-        return { partner, nombre: sups[0].contrata, sups, ultima: sups[0], cuadrillas, nTecnicos: tecs.size, conformidad: Math.round(100 * conformes / sups.length), st: statsGrupo(sups) };
+        return { partner, nombre: sups[0].contrata, sups, ultima: sups[0], cuadrillas, nTecnicos: tecs.size, conformidad: revisadas ? Math.round(100 * conformes / revisadas) : null, st: statsGrupo(sups) };
     });
 }
 
@@ -14174,7 +14180,7 @@ function abrirContrata(partner, pestana) {
     mostrarFicha(fichaPlantilla({
         volver: 'con:' + partner, tipo: 'Ficha de la contrata', titulo: '<i data-lucide="building-2" class="ico"></i> ' + esc(c.nombre || partner),
         sub: `${plural(c.cuadrillas.length, 'cuadrilla', 'cuadrillas')} · ${plural(c.nTecnicos, 'técnico', 'técnicos')} · última supervisión ${esc(sinHora0(c.ultima.fecha))}`,
-        indicadores: [{ n: c.sups.length, label: 'Supervisiones' }, { n: c.conformidad + '%', label: 'Conformidad', color: c.conformidad >= 80 ? 'text-emerald-600' : c.conformidad >= 60 ? 'text-amber-600' : 'text-red-600' }, { n: c.st.pend.length, label: 'Pendientes', color: c.st.pend.length ? 'text-red-600' : 'text-emerald-600' }],
+        indicadores: [{ n: c.sups.length, label: 'Supervisiones' }, { n: c.conformidad === null ? '—' : c.conformidad + '%', label: 'Conformidad', color: c.conformidad === null ? 'text-slate-500' : c.conformidad >= 80 ? 'text-emerald-600' : c.conformidad >= 60 ? 'text-amber-600' : 'text-red-600' }, { n: c.st.pend.length, label: 'Pendientes', color: c.st.pend.length ? 'text-red-600' : 'text-emerald-600' }],
         alertas: bloqueRepetidas(c.st), pestana,
         pestanas: [
             { titulo: 'Cuadrillas', n: cuas.length, html: listaCuas },
@@ -14188,14 +14194,14 @@ function renderContratas(cont, q, f) {
     const todas = listaContratas();
     // De menor a mayor conformidad: primero a quién conviene supervisar
     const lista = todas.filter(c => `${c.partner} ${c.nombre}`.toLowerCase().includes(q) && pasaFiltroEstado(c.st, f))
-        .sort((a, b) => a.conformidad - b.conformidad || b.st.pend.length - a.st.pend.length || b.sups.length - a.sups.length);
+        .sort((a, b) => (a.conformidad ?? 101) - (b.conformidad ?? 101) || b.st.pend.length - a.st.pend.length || b.sups.length - a.sups.length);
     document.getElementById('tec-resumen').textContent = `${plural(todas.length, 'contrata supervisada', 'contratas supervisadas')}`;
     cont.innerHTML = lista.map(c => {
-        const col = c.conformidad >= 80 ? ['text-emerald-700', 'bg-emerald-500'] : c.conformidad >= 60 ? ['text-amber-700', 'bg-amber-500'] : ['text-red-700', 'bg-red-500'];
+        const col = c.conformidad === null ? ['text-slate-500', 'bg-slate-300'] : c.conformidad >= 80 ? ['text-emerald-700', 'bg-emerald-500'] : c.conformidad >= 60 ? ['text-amber-700', 'bg-amber-500'] : ['text-red-700', 'bg-red-500'];
         return filaMaestro({
             onclick: `abrirContrata('${esc(c.partner)}')`, icono: '<i data-lucide="building-2" class="ico"></i>', titulo: esc(c.nombre || c.partner),
             linea: [plural(c.cuadrillas.length, 'cuadrilla', 'cuadrillas'), plural(c.nTecnicos, 'técnico', 'técnicos'), c.st.pend.length ? plural(c.st.pend.length, 'pendiente', 'pendientes') : 'sin pendientes'].join(' · '),
-            derecha: `<span class="shrink-0 w-16 text-right"><span class="block text-sm font-extrabold ${col[0]}">${c.conformidad}%</span><span class="block h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1" title="Conformidad"><span class="block h-full ${col[1]}" style="width:${c.conformidad}%"></span></span><span class="block text-[12px] text-slate-500 mt-0.5">conformidad</span></span>`
+            derecha: `<span class="shrink-0 w-16 text-right"><span class="block text-sm font-extrabold ${col[0]}">${c.conformidad === null ? '—' : c.conformidad + '%'}</span><span class="block h-1.5 rounded-full bg-slate-200 overflow-hidden mt-1" title="Conformidad"><span class="block h-full ${col[1]}" style="width:${c.conformidad || 0}%"></span></span><span class="block text-[12px] text-slate-500 mt-0.5">conformidad</span></span>`
         });
     }).join('') || `<div class="md:col-span-2 bg-white rounded-2xl p-8 text-center text-slate-400 border border-slate-200 text-sm">${todas.length ? 'Ninguna contrata coincide con el filtro.' : 'Aún no hay contratas supervisadas.'}</div>`;
 }
